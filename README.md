@@ -27,13 +27,27 @@ npm test
 
 複製 `.env.example` 成 `.env` 並填入。`.env` 不會進版控。
 
-| 變數 | 取得方式 |
-| --- | --- |
-| `LIFF_ID` | LINE Developers Console，LIFF 分頁 |
-| `LINE_CHANNEL_ID` | LIFF 所屬的 LINE Login channel 的 Channel ID |
-| `LINE_CHANNEL_ACCESS_TOKEN` | Messaging API channel 的長期存取權杖，用於催稿推播 |
-| `ADMIN_TOKEN` | 自行產生一串長亂碼，幹事後台的進入權杖 |
-| `CHURCH_NAME` | 印在週報抬頭 |
+| 變數 | 取得方式 | 缺少時的影響 |
+| --- | --- | --- |
+| `LIFF_ID` | LINE Login channel 的 LIFF 分頁 | 前端無法初始化 |
+| `LINE_CHANNEL_ID` | 同一個 LINE Login channel，Basic settings 的 Channel ID | 無法驗證身分 |
+| `LINE_CHANNEL_ACCESS_TOKEN` | LINE 官方帳號啟用 Messaging API 後，該 channel 的 Messaging API 分頁發行長期權杖 | 只有催稿推播不能用，其餘照常 |
+| `ADMIN_TOKEN` | 自行產生一串長亂碼 | 幹事後台進不去 |
+| `CHURCH_NAME` | 印在週報抬頭 | 顯示為「教會」 |
+
+### 兩個 channel 必須在同一個 provider 底下
+
+系統用 LINE Login channel 認出是誰，再用 Messaging API channel 推播給他。
+**LINE 的使用者 ID 是以 provider 為範圍發放的**：同一個 provider 底下的各 channel
+拿到的是同一組 ID，不同 provider 則是不同的值。兩者分屬不同 provider 時，
+幹事登記的 ID 推播不到本人，而催稿會靜默失效。
+
+**provider 一旦指定就不能更改**，所以啟用 Messaging API 時選的 provider
+必須和 LINE Login channel 相同。
+
+自 2024 年 9 月起，Messaging API channel 不能在 LINE Developers Console 直接建立，
+要先有 LINE 官方帳號，在 LINE Official Account Manager 裡啟用 Messaging API，
+該 channel 才會出現在 Console。
 
 LIFF 的 Endpoint URL 要指向部署後的 `https://你的網域/liff/confirm`。
 確認頁上的「我要改」會自己導到填寫頁，所以只需要一個 LIFF app。
