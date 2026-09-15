@@ -199,3 +199,126 @@ export function weekSeq(db: Db, sunday: IsoDate): number {
     | undefined;
   return row?.seq ?? isoWeek(parseDate(sunday));
 }
+
+export interface Member {
+  id: number;
+  lineUserId: string;
+  displayName: string;
+  unitId: number | null;
+  unitName: string | null;
+  role: 'contributor' | 'secretary' | 'pastor';
+}
+
+export function addMember(
+  db: Db,
+  lineUserId: string,
+  displayName: string,
+  unitId: number | null,
+  role: Member['role'],
+): number {
+  const result = db
+    .prepare(
+      `INSERT INTO member (line_user_id, display_name, unit_id, role) VALUES (?, ?, ?, ?)
+       ON CONFLICT(line_user_id) DO UPDATE SET display_name = excluded.display_name,
+                                               unit_id = excluded.unit_id,
+                                               role = excluded.role`,
+    )
+    .run(lineUserId, displayName, unitId, role);
+  return Number(result.lastInsertRowid);
+}
+
+export function memberByLineId(db: Db, lineUserId: string): Member | null {
+  const row = db
+    .prepare(
+      `SELECT m.id, m.line_user_id AS lineUserId, m.display_name AS displayName,
+              m.unit_id AS unitId, u.name AS unitName, m.role
+       FROM member m LEFT JOIN unit u ON u.id = m.unit_id
+       WHERE m.line_user_id = ? AND m.active = 1`,
+    )
+    .get(lineUserId) as unknown as Member | undefined;
+  return row ?? null;
+}
+
+export function listMembers(db: Db): Member[] {
+  return db
+    .prepare(
+      `SELECT m.id, m.line_user_id AS lineUserId, m.display_name AS displayName,
+              m.unit_id AS unitId, u.name AS unitName, m.role
+       FROM member m LEFT JOIN unit u ON u.id = m.unit_id
+       WHERE m.active = 1 ORDER BY m.id`,
+    )
+    .all() as unknown as Member[];
+}
+
+// 某單位在視野內的所有項目，依週分組用。
+export function itemsForUnit(db: Db, unitId: number, from: IsoDate, to: IsoDate): Item[] {
+  return db
+    .prepare(
+      `SELECT i.id, i.unit_id AS unitId, u.name AS unitName, i.category,
+              i.event_date AS eventDate, i.event_time AS eventTime, i.place,
+              i.topic, i.leader, i.body,
+              i.start_sunday AS startSunday, i.end_sunday AS endSunday,
+              i.sort_order AS sortOrder, i.rule_id AS ruleId, i.updated_at AS updatedAt
+       FROM item i JOIN unit u ON u.id = i.unit_id
+       WHERE i.unit_id = ? AND i.end_sunday >= ? AND i.start_sunday <= ?
+       ORDER BY i.start_sunday, i.sort_order, i.id`,
+    )
+    .all(unitId, from, to) as unknown as Item[];
+}
+
+export function addItem(
+  db: Db,
+  item: {
+    unitId: number;
+    category: string;
+    startSunday: IsoDate;
+    endSunday: IsoDate;
+    eventDate?: IsoDate | null;
+    eventTime?: string | null;
+    place?: string | null;
+    topic?: string | null;
+    leader?: string | null;
+    body?: string | null;
+  },
+  memberId: number | null,
+): number {
+  const result = db
+    .prepare(
+      `INSERT INTO item (unit_id, category, event_date, event_time, place, topic, leader, body,
+                         start_sunday, end_sunday, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      item.unitId,
+      item.category,
+      item.eventDate ?? null,
+      item.eventTime ?? null,
+      item.place ?? null,
+      item.topic ?? null,
+      item.leader ?? null,
+      item.body ?? null,
+      item.startSunday,
+      item.endSunday,
+      now(),
+      memberId,
+    );
+  return Number(result.lastInsertRowid);
+}
+
+export function deleteItem(db: Db, id: number, unitId: number): boolean {
+  // 只能刪自己單位的，而且規則生成的骨架不給刪，避免下次同步又長回來造成困惑。
+  const result = db
+    .prepare('DELETE FROM item WHERE id = ? AND unit_id = ? AND rule_id IS NULL')
+    .run(id, unitId);
+  return result.changes > 0;
+}
+
+export function weekRow(db: Db, sunday: IsoDate) {
+  return db.prepare('SELECT * FROM week WHERE sunday = ?').get(sunday) as
+    | { sunday: string; seq: number; occasion: string | null; deadline_at: string; locked: number }
+    | undefined;
+}
+
+export function isLocked(db: Db, sunday: IsoDate): boolean {
+  return (weekRow(db, sunday)?.locked ?? 0) === 1;
+}

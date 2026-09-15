@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>填寫週報內容</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="bar">
+  <strong id="unit">載入中</strong>
+  <span id="range" class="muted"></span>
+</header>
+
+<p id="error" class="error" hidden></p>
+
+<main id="weeks"></main>
+
+<template id="week-template">
+  <section class="week">
+    <h2><span class="date"></span><span class="tag" hidden>本週</span></h2>
+    <div class="items"></div>
+    <button type="button" class="add ghost">＋ 新增一則</button>
+  </section>
+</template>
+
+<script>
+const LIMITS = { topic: 20, leader: 20, body: 80 };
+let idToken = null;
+let plan = { items: [] };
+let weeks = [];
+let currentSunday = null;
+
+function show(message) {
+  const box = document.getElementById('error');
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + idToken,
+      ...(options.headers || {}),
+    },
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '連線失敗');
+  return data;
+}
+
+function field(item, name, label, placeholder) {
+  const wrap = document.createElement('label');
+  wrap.className = 'field';
+  wrap.innerHTML = '<span>' + label + '</span>';
+
+  const input = document.createElement(name === 'body' ? 'textarea' : 'input');
+  input.value = item[name] || '';
+  input.placeholder = placeholder;
+  input.maxLength = LIMITS[name];
+
+  const counter = document.createElement('em');
+  const updateCounter = () => {
+    const left = LIMITS[name] - input.value.length;
+    counter.textContent = '還可以寫 ' + left + ' 字';
+    counter.classList.toggle('tight', left <= 5);
+  };
+  updateCounter();
+
+  let timer;
+  input.addEventListener('input', () => {
+    updateCounter();
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        const payload = { id: item.id, startSunday: item.startSunday };
+        payload[name] = input.value;
+        const saved = await api('/api/item', { method: 'POST', body: JSON.stringify(payload) });
+        item.id = saved.id;
+        item[name] = input.value;
+        show('');
+      } catch (err) {
+        show(err.message);
+      }
+    }, 600);
+  });
+
+  wrap.append(input, counter);
+  return wrap;
+}
+
+function renderItem(item) {
+  const card = document.createElement('div');
+  card.className = 'item';
+
+  if (item.eventDate) {
+    const when = document.createElement('p');
+    when.className = 'when';
+    when.textContent = item.eventDate + (item.eventTime ? ' ' + item.eventTime : '') +
+      (item.place ? ' · ' + item.place : '');
+    card.append(when);
+  }
+
+  if (item.category === 'meeting') {
+    card.append(field(item, 'topic', '主題', '例：八八節'));
+    card.append(field(item, 'leader', '主理', '例：青年同工'));
+  } else {
+    card.append(field(item, 'body', '內容', '這一則要印在週報上的文字'));
+  }
+
+  if (!item.ruleId) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'ghost danger';
+    remove.textContent = '刪除這則';
+    remove.addEventListener('click', async () => {
+      if (!item.id) { card.remove(); return; }
+      try {
+        await api('/api/item?id=' + item.id, { method: 'DELETE' });
+        card.remove();
+      } catch (err) { show(err.message); }
+    });
+    card.append(remove);
+  }
+
+  return card;
+}
+
+function render() {
+  const host = document.getElementById('weeks');
+  const template = document.getElementById('week-template');
+  host.textContent = '';
+
+  for (const week of weeks) {
+    if (!week) continue;
+    const node = template.content.cloneNode(true);
+    node.querySelector('.date').textContent = week.sunday + '（第 ' + week.seq + ' 週）';
+    if (week.sunday === currentSunday) node.querySelector('.tag').hidden = false;
+
+    const list = node.querySelector('.items');
+    const mine = plan.items.filter((item) => item.startSunday === week.sunday);
+    if (mine.length === 0) {
+      const none = document.createElement('p');
+      none.className = 'muted';
+      none.textContent = '這一週還沒有內容。';
+      list.append(none);
+    }
+    for (const item of mine) list.append(renderItem(item));
+
+    node.querySelector('.add').addEventListener('click', (event) => {
+      const fresh = { id: 0, category: 'fellowship', startSunday: week.sunday, endSunday: week.sunday };
+      plan.items.push(fresh);
+      event.target.before(renderItem(fresh));
+    });
+
+    host.append(node);
+  }
+}
+
+async function boot() {
+  try {
+    const settings = await (await fetch('/api/config')).json();
+    await liff.init({ liffId: settings.liffId });
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+    idToken = liff.getIDToken();
+
+    const session = await api('/api/session', { method: 'POST' });
+    weeks = session.weeks;
+    currentSunday = session.currentSunday;
+    document.getElementById('unit').textContent = session.member.unitName || '未綁定團契';
+
+    plan = await api('/api/plan');
+    document.getElementById('range').textContent = plan.from + ' 起 13 週';
+    render();
+  } catch (err) {
+    show(err.message);
+  }
+}
+
+boot();
+</script>
+</body>
+</html>

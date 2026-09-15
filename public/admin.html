@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>幹事後台</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="admin" style="padding: 16px">
+<header class="bar" style="margin: -16px -16px 16px">
+  <strong>幹事後台</strong>
+  <span id="sunday" class="muted"></span>
+</header>
+
+<p id="error" class="error" hidden></p>
+
+<div class="row">
+  <label>週報主日
+    <input type="date" id="pick">
+  </label>
+  <button type="button" class="ghost" id="reload">載入</button>
+  <button type="button" class="ghost" id="sync">補週與骨架</button>
+  <button type="button" class="ghost" id="open">預覽列印</button>
+  <button type="button" class="ghost" id="csv">匯出 CSV</button>
+  <button type="button" class="ghost" id="dump">全庫備份</button>
+  <button type="button" class="primary" id="generate" style="width:auto">標記已出刊</button>
+</div>
+
+<h2>尚未確認的單位</h2>
+<div id="pending"></div>
+
+<h2>上次出刊後改過的項目</h2>
+<table><thead><tr><th>單位</th><th>分類</th><th>日期</th><th>內容</th><th>更新時間</th></tr></thead>
+<tbody id="changed"></tbody></table>
+
+<h2>本週全部項目</h2>
+<table><thead><tr><th>單位</th><th>分類</th><th>日期</th><th>內容</th><th>生效區間</th></tr></thead>
+<tbody id="items"></tbody></table>
+
+<h2>單位</h2>
+<div class="row">
+  <label>名稱 <input id="unit-name" placeholder="例：少年團契"></label>
+  <label>分類
+    <select id="unit-category">
+      <option value="fellowship">團契</option>
+      <option value="ministry">事工</option>
+      <option value="church">教會層級</option>
+    </select>
+  </label>
+  <button type="button" class="ghost" id="add-unit">新增單位</button>
+</div>
+<table><thead><tr><th>ID</th><th>名稱</th><th>分類</th></tr></thead><tbody id="units"></tbody></table>
+
+<h2>成員綁定</h2>
+<p class="muted">請對方先開啟 LIFF 頁面，畫面會顯示一串 U 開頭的代碼，貼到這裡。</p>
+<div class="row">
+  <label>LINE 代碼 <input id="m-line" placeholder="U..." size="36"></label>
+  <label>顯示名稱 <input id="m-name" placeholder="例：少年同工"></label>
+  <label>單位 <select id="m-unit"></select></label>
+  <label>角色
+    <select id="m-role">
+      <option value="contributor">投稿者</option>
+      <option value="secretary">幹事</option>
+      <option value="pastor">牧者</option>
+    </select>
+  </label>
+  <button type="button" class="ghost" id="add-member">綁定</button>
+</div>
+<table><thead><tr><th>ID</th><th>名稱</th><th>單位</th><th>角色</th></tr></thead><tbody id="members"></tbody></table>
+
+<h2>重複規則</h2>
+<p class="muted">規則只產生日期時間地點，主題與主理由各單位自己填。</p>
+<div class="row">
+  <label>單位 <select id="r-unit"></select></label>
+  <label>週期
+    <select id="r-rrule">
+      <option value="FREQ=WEEKLY;BYDAY=SU">每週日</option>
+      <option value="FREQ=WEEKLY;BYDAY=WE">每週三</option>
+      <option value="FREQ=WEEKLY;BYDAY=SA">每週六</option>
+      <option value="FREQ=MONTHLY;BYDAY=SU;BYSETPOS=1">每月第一個週日</option>
+      <option value="FREQ=MONTHLY;BYDAY=SU;BYSETPOS=2">每月第二個週日</option>
+      <option value="FREQ=MONTHLY;BYDAY=SU;BYSETPOS=3">每月第三個週日</option>
+      <option value="FREQ=MONTHLY;BYDAY=SA;BYSETPOS=2">每月第二個週六</option>
+      <option value="FREQ=WEEKLY;INTERVAL=2;BYDAY=SU">隔週日</option>
+    </select>
+  </label>
+  <label>起算日 <input type="date" id="r-anchor"></label>
+  <label>時間 <input id="r-time" placeholder="12:30" size="6"></label>
+  <label>地點 <input id="r-place" placeholder="三樓大教室"></label>
+  <button type="button" class="ghost" id="add-rule">新增規則</button>
+</div>
+
+</div>
+<script>
+const token = new URLSearchParams(location.search).get('token') || '';
+let sunday = new Date().toISOString().slice(0, 10);
+
+function show(message) {
+  const box = document.getElementById('error');
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': token, ...(options.headers || {}) },
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '連線失敗');
+  return data;
+}
+
+function cell(row, value) {
+  const td = document.createElement('td');
+  td.textContent = value === null || value === undefined ? '' : String(value);
+  row.append(td);
+}
+
+function summary(item) {
+  if (item.category === 'meeting') {
+    return [item.eventTime, item.topic, item.leader, item.place].filter(Boolean).join(' · ') || '(尚未填寫)';
+  }
+  return item.body || item.topic || '(空白)';
+}
+
+async function load() {
+  try {
+    const data = await api('/api/admin/review?sunday=' + sunday);
+    sunday = data.sunday;
+    document.getElementById('pick').value = sunday;
+    document.getElementById('sunday').textContent =
+      sunday + (data.week ? '（第 ' + data.week.seq + ' 週，截稿 ' + data.week.deadline_at + '）' : '');
+
+    const pending = document.getElementById('pending');
+    pending.textContent = '';
+    if (data.pending.length === 0) {
+      pending.innerHTML = '<span class="pill ok">全部單位都已確認</span>';
+    } else {
+      for (const unit of data.pending) {
+        const tag = document.createElement('span');
+        tag.className = 'pill warn';
+        tag.textContent = unit.name;
+        tag.style.marginRight = '6px';
+        pending.append(tag);
+      }
+    }
+
+    const changed = document.getElementById('changed');
+    changed.textContent = '';
+    for (const item of data.changed) {
+      const row = document.createElement('tr');
+      cell(row, item.unitName); cell(row, item.category); cell(row, item.eventDate);
+      cell(row, summary(item)); cell(row, item.updatedAt);
+      changed.append(row);
+    }
+
+    const items = document.getElementById('items');
+    items.textContent = '';
+    for (const item of data.items) {
+      const row = document.createElement('tr');
+      cell(row, item.unitName); cell(row, item.category); cell(row, item.eventDate);
+      cell(row, summary(item)); cell(row, item.startSunday + ' ～ ' + item.endSunday);
+      items.append(row);
+    }
+
+    await loadSetup();
+    show('');
+  } catch (err) {
+    show(err.message);
+  }
+}
+
+async function loadSetup() {
+  const data = await api('/api/admin/units');
+
+  const units = document.getElementById('units');
+  units.textContent = '';
+  for (const unit of data.units) {
+    const row = document.createElement('tr');
+    cell(row, unit.id); cell(row, unit.name); cell(row, unit.category);
+    units.append(row);
+  }
+
+  for (const id of ['m-unit', 'r-unit']) {
+    const select = document.getElementById(id);
+    select.textContent = '';
+    if (id === 'm-unit') select.append(new Option('（不綁定）', ''));
+    for (const unit of data.units) select.append(new Option(unit.name, unit.id));
+  }
+
+  const members = document.getElementById('members');
+  members.textContent = '';
+  for (const member of data.members) {
+    const row = document.createElement('tr');
+    cell(row, member.id); cell(row, member.displayName);
+    cell(row, member.unitName); cell(row, member.role);
+    members.append(row);
+  }
+}
+
+function on(id, handler) {
+  document.getElementById(id).addEventListener('click', async () => {
+    try { await handler(); } catch (err) { show(err.message); }
+  });
+}
+
+on('reload', () => { sunday = document.getElementById('pick').value || sunday; return load(); });
+on('sync', async () => { const r = await api('/api/admin/sync', { method: 'POST' });
+  show('補了 ' + r.weeksAdded + ' 週、' + r.skeletonsAdded + ' 筆骨架'); return load(); });
+on('generate', async () => {
+  await api('/api/admin/generate', { method: 'POST', body: JSON.stringify({ sunday }) });
+  return load();
+});
+on('open', () => { window.open('/bulletin/' + sunday + '?token=' + encodeURIComponent(token), '_blank'); });
+on('csv', () => { window.open('/export/week.csv?sunday=' + sunday + '&token=' + encodeURIComponent(token), '_blank'); });
+on('dump', () => { window.open('/export/dump.json?token=' + encodeURIComponent(token), '_blank'); });
+
+on('add-unit', async () => {
+  await api('/api/admin/unit', { method: 'POST', body: JSON.stringify({
+    name: document.getElementById('unit-name').value.trim(),
+    category: document.getElementById('unit-category').value,
+  })});
+  document.getElementById('unit-name').value = '';
+  return loadSetup();
+});
+
+on('add-member', async () => {
+  await api('/api/admin/member', { method: 'POST', body: JSON.stringify({
+    lineUserId: document.getElementById('m-line').value.trim(),
+    displayName: document.getElementById('m-name').value.trim(),
+    unitId: document.getElementById('m-unit').value || null,
+    role: document.getElementById('m-role').value,
+  })});
+  document.getElementById('m-line').value = '';
+  document.getElementById('m-name').value = '';
+  return loadSetup();
+});
+
+on('add-rule', async () => {
+  const result = await api('/api/admin/rule', { method: 'POST', body: JSON.stringify({
+    unitId: document.getElementById('r-unit').value,
+    rrule: document.getElementById('r-rrule').value,
+    anchor: document.getElementById('r-anchor').value,
+    defaultTime: document.getElementById('r-time').value.trim() || null,
+    defaultPlace: document.getElementById('r-place').value.trim() || null,
+  })});
+  show('新增規則，產生了 ' + result.skeletonsAdded + ' 筆骨架');
+  return load();
+});
+
+if (!token) show('網址缺少 token，請用 /admin?token=... 開啟');
+else load();
+</script>
+</body>
+</html>

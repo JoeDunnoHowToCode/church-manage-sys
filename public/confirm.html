@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本週內容確認</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="bar">
+  <strong id="unit">載入中</strong>
+  <span id="sunday" class="muted"></span>
+</header>
+
+<p id="error" class="error" hidden></p>
+
+<main>
+  <p class="lede">你的團契這週會印出下面這些內容。</p>
+  <div id="preview" class="preview"></div>
+
+  <div class="actions" id="actions" hidden>
+    <button type="button" id="ok" class="primary">沒有異動</button>
+    <button type="button" id="edit" class="ghost">我要改</button>
+  </div>
+
+  <p id="done" class="done" hidden>已確認，謝謝。這週不會再收到提醒。</p>
+</main>
+
+<script>
+let idToken = null;
+let sunday = null;
+
+function show(message) {
+  const box = document.getElementById('error');
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + idToken,
+      ...(options.headers || {}),
+    },
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '連線失敗');
+  return data;
+}
+
+function line(item) {
+  if (item.category === 'meeting') {
+    return [item.eventDate, item.eventTime, item.topic, item.leader, item.place]
+      .filter(Boolean).join(' · ');
+  }
+  return item.body || item.topic || '(空白)';
+}
+
+async function boot() {
+  try {
+    const settings = await (await fetch('/api/config')).json();
+    await liff.init({ liffId: settings.liffId });
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+    idToken = liff.getIDToken();
+
+    const session = await api('/api/session', { method: 'POST' });
+    sunday = session.currentSunday;
+    document.getElementById('unit').textContent = session.member.unitName || '未綁定團契';
+    document.getElementById('sunday').textContent = sunday;
+
+    const plan = await api('/api/plan');
+    const mine = plan.items.filter((item) => item.startSunday <= sunday && item.endSunday >= sunday);
+    const host = document.getElementById('preview');
+
+    if (mine.length === 0) {
+      host.innerHTML = '<p class="muted">這週沒有你的內容。</p>';
+    } else {
+      for (const item of mine) {
+        const row = document.createElement('p');
+        row.textContent = line(item);
+        host.append(row);
+      }
+    }
+    document.getElementById('actions').hidden = false;
+  } catch (err) {
+    show(err.message);
+  }
+}
+
+document.getElementById('ok').addEventListener('click', async () => {
+  try {
+    await api('/api/confirm', { method: 'POST', body: JSON.stringify({ sunday }) });
+    document.getElementById('actions').hidden = true;
+    document.getElementById('done').hidden = false;
+  } catch (err) {
+    show(err.message);
+  }
+});
+
+document.getElementById('edit').addEventListener('click', () => {
+  location.href = '/liff/plan';
+});
+
+boot();
+</script>
+</body>
+</html>
