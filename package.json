@@ -7,7 +7,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test"
+    "start": "node src/server.ts",
+    "test": "node --test",
+    "nudge": "node src/nudge.ts"
   },
   "dependencies": {
     "rrule": "^2.8.1"

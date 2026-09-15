@@ -124,3 +124,20 @@ test('匯出的 CSV 可下載且帶檔名', async () => {
 test('未知路徑回 404', async () => {
   assert.equal((await fetch(base + '/nope')).status, 404);
 });
+
+test('LIFF 頁面與樣式表能正常送出', async () => {
+  const plan = await fetch(base + '/liff/plan');
+  assert.equal(plan.status, 200);
+  assert.match(plan.headers.get('content-type') ?? '', /text\/html/);
+  assert.match(await plan.text(), /liff\/edge\/2\/sdk\.js/);
+
+  const confirm = await fetch(base + '/liff/confirm');
+  assert.equal(confirm.status, 200);
+  assert.match(await confirm.text(), /沒有異動/);
+
+  const css = await fetch(base + '/app.css');
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get('content-type') ?? '', /text\/css/);
+
+  assert.equal((await fetch(base + '/admin')).status, 200);
+});

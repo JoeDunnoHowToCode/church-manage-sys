@@ -1,6 +1,7 @@
 // HTTP 介面。路由數量少，直接比對 method 與 path，不另外抽路由層。
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.ts';
 import { openDb, type Db } from './db.ts';
@@ -81,9 +82,10 @@ function requireUnit(member: repo.Member): number {
   return member.unitId;
 }
 
+// name 一律是這個檔案裡寫死的字面值，不接受請求帶進來的路徑。
 async function serveStatic(res: ServerResponse, name: string): Promise<void> {
   const extension = name.slice(name.lastIndexOf('.'));
-  const body = await readFile(new URL(name, PUBLIC_DIR));
+  const body = await readFile(join(PUBLIC_DIR, name));
   res.writeHead(200, { 'Content-Type': CONTENT_TYPES[extension] ?? 'application/octet-stream' });
   res.end(body);
 }
@@ -240,8 +242,15 @@ export function createApp(db: Db) {
         const window = rollingWindow(new Date());
         return json(res, 200, {
           weeksAdded: repo.ensureWeeks(db, window),
+          occasionsApplied: repo.applyOccasions(db, window),
           skeletonsAdded: repo.syncSkeletons(db, window),
         });
+      }
+
+      if (route === 'POST /api/admin/occasion') {
+        const body = await readJsonBody(req);
+        repo.setOccasion(db, String(body.sunday), String(body.name));
+        return json(res, 200, { sunday: body.sunday });
       }
 
       if (route === 'POST /api/admin/generate') {
@@ -285,7 +294,10 @@ export function createApp(db: Db) {
 
 export function start(): void {
   const db = openDb(config.dbPath);
-  repo.ensureWeeks(db, rollingWindow(new Date()));
+  const window = rollingWindow(new Date());
+  repo.ensureWeeks(db, window);
+  repo.applyOccasions(db, window);
+  repo.syncSkeletons(db, window);
   createServer(createApp(db)).listen(config.port, () => {
     console.log(`週報系統啟動於 http://localhost:${config.port}`);
   });

@@ -2,6 +2,7 @@
 import { type Db, bool, now } from './db.ts';
 import { deadlineFor, formatDate, isoWeek, parseDate, type IsoDate } from './week.ts';
 import { expandAll, type Rule } from './skeleton.ts';
+import { occasionFor } from './calendar.ts';
 
 export interface Unit {
   id: number;
@@ -321,4 +322,27 @@ export function weekRow(db: Db, sunday: IsoDate) {
 
 export function isLocked(db: Db, sunday: IsoDate): boolean {
   return (weekRow(db, sunday)?.locked ?? 0) === 1;
+}
+
+// 補上節期預設值。幹事改過的（來源為 local）不動。
+export function applyOccasions(db: Db, window: Date[]): number {
+  const update = db.prepare(
+    `UPDATE week SET occasion = ?, occasion_source = ?
+     WHERE sunday = ? AND (occasion_source IS NULL OR occasion_source != 'local')`,
+  );
+  let applied = 0;
+  for (const date of window) {
+    const sunday = formatDate(date);
+    const occasion = occasionFor(sunday);
+    if (!occasion) continue;
+    applied += update.run(occasion.name, occasion.source, sunday).changes;
+  }
+  return applied;
+}
+
+export function setOccasion(db: Db, sunday: IsoDate, name: string): void {
+  db.prepare("UPDATE week SET occasion = ?, occasion_source = 'local' WHERE sunday = ?").run(
+    name,
+    sunday,
+  );
 }
