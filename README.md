@@ -59,10 +59,19 @@ LIFF 的 Endpoint URL 填 `https://你的網域/liff`。`liff.init()` 只在 End
 npm start
 ```
 
+想先看看長什麼樣子，用範例資料跑展示版。它不讀 `.env`、不碰正式資料庫，只接受本機連線：
+
+```bash
+npm run demo
+```
+
+啟動後打開 `http://127.0.0.1:3100/admin?token=demo`。範例內容取自 2026/08/02 的週報，人名都換成職稱。
+
 | 位置 | 用途 |
 | --- | --- |
 | `/liff` | 各單位的每週確認頁，也是 LIFF 的 Endpoint URL |
 | `/liff/plan` | 填未來 13 週計畫 |
+| `/liff/preview` | 團契端看完整週報，佔位區塊只顯示位置 |
 | `/admin?token=...` | 幹事後台 |
 | `/bulletin/2026-09-20?token=...` | 可列印的週報，用瀏覽器列印成 PDF |
 | `/export/week.csv?sunday=...&token=...` | 當週內容 CSV |
