@@ -1,9 +1,9 @@
 // 伺服器層測試。團契端需要 LINE 驗證，這裡只驗證未帶憑證會被擋下；
 // 幹事端與渲染不依賴外部服務，完整測試。
-process.env.ADMIN_TOKEN ??= 'test-admin-token';
-process.env.LIFF_ID ??= 'test-liff-id';
-process.env.LINE_CHANNEL_ID ??= 'test-channel';
-process.env.CHURCH_NAME ??= '範例長老教會';
+process.env.ADMIN_TOKEN = 'test-admin-token';
+process.env.LIFF_ID = 'test-liff-id';
+process.env.LINE_CHANNEL_ID = 'test-channel';
+process.env.CHURCH_NAME = '範例長老教會';
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -130,6 +130,11 @@ test('LIFF 頁面與樣式表能正常送出', async () => {
   assert.equal(plan.status, 200);
   assert.match(plan.headers.get('content-type') ?? '', /text\/html/);
   assert.match(await plan.text(), /liff\/edge\/2\/sdk\.js/);
+
+  // /liff 是 LIFF 的 Endpoint URL，打開 LIFF 連結時載入的就是這一頁。
+  const entry = await fetch(base + '/liff');
+  assert.equal(entry.status, 200);
+  assert.match(await entry.text(), /沒有異動/);
 
   const confirm = await fetch(base + '/liff/confirm');
   assert.equal(confirm.status, 200);

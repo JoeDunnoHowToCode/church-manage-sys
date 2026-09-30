@@ -1,4 +1,4 @@
-process.env.LIFF_ID ??= 'test-liff-id';
+process.env.LIFF_ID = 'test-liff-id';
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

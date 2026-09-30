@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { config } from './config.ts';
+import { config, loadEnv } from './config.ts';
 import { openDb, type Db } from './db.ts';
 import { verifyIdToken } from './line.ts';
 import * as repo from './repo.ts';
@@ -97,7 +97,11 @@ export function createApp(db: Db) {
 
     try {
       if (route === 'GET /' || route === 'GET /liff/plan') return await serveStatic(res, 'plan.html');
-      if (route === 'GET /liff/confirm') return await serveStatic(res, 'confirm.html');
+      // LIFF 的 Endpoint URL 設為 /liff。liff.init() 只在 Endpoint URL 本身或其下層路徑運作，
+      // 所以 LIFF 頁面都放在 /liff 底下，入口就是確認頁。
+      if (route === 'GET /liff' || route === 'GET /liff/' || route === 'GET /liff/confirm') {
+        return await serveStatic(res, 'confirm.html');
+      }
       if (route === 'GET /admin') return await serveStatic(res, 'admin.html');
       if (route === 'GET /app.css') return await serveStatic(res, 'app.css');
 
@@ -293,6 +297,7 @@ export function createApp(db: Db) {
 }
 
 export function start(): void {
+  loadEnv();
   const db = openDb(config.dbPath);
   const window = rollingWindow(new Date());
   repo.ensureWeeks(db, window);

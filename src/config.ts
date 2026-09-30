@@ -1,7 +1,10 @@
 // 設定一律從環境變數讀取。機密放在 .env，不進版控。
 import { existsSync } from 'node:fs';
 
-if (existsSync('.env')) process.loadEnvFile('.env');
+// 由程式進入點呼叫。模組被 import 時不讀本機檔案，測試才不會吃到開發者的 .env。
+export function loadEnv(path = '.env'): void {
+  if (existsSync(path)) process.loadEnvFile(path);
+}
 
 function required(name: string): string {
   const value = process.env[name];

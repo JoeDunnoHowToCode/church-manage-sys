@@ -49,7 +49,8 @@ npm test
 要先有 LINE 官方帳號，在 LINE Official Account Manager 裡啟用 Messaging API，
 該 channel 才會出現在 Console。
 
-LIFF 的 Endpoint URL 要指向部署後的 `https://你的網域/liff/confirm`。
+LIFF 的 Endpoint URL 填 `https://你的網域/liff`。`liff.init()` 只在 Endpoint URL 本身或它底下的路徑運作，
+所以兩個 LIFF 頁面都放在 `/liff` 底下：`/liff` 是確認頁，`/liff/plan` 是填寫頁。
 確認頁上的「我要改」會自己導到填寫頁，所以只需要一個 LIFF app。
 
 ## 啟動
@@ -60,7 +61,7 @@ npm start
 
 | 位置 | 用途 |
 | --- | --- |
-| `/liff/confirm` | 各單位的每週確認頁，LIFF 入口 |
+| `/liff` | 各單位的每週確認頁，也是 LIFF 的 Endpoint URL |
 | `/liff/plan` | 填未來 13 週計畫 |
 | `/admin?token=...` | 幹事後台 |
 | `/bulletin/2026-09-20?token=...` | 可列印的週報，用瀏覽器列印成 PDF |

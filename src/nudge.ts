@@ -1,6 +1,6 @@
 // 週四催稿。只推給還沒確認的單位，取代幹事一個一個私訊追人。
 // 由外部排程每週四呼叫一次：node src/nudge.ts
-import { config } from './config.ts';
+import { config, loadEnv } from './config.ts';
 import { openDb, type Db } from './db.ts';
 import { pushText } from './line.ts';
 import { listMembers, pendingUnits, type Member } from './repo.ts';
@@ -43,6 +43,7 @@ export async function runNudge(db: Db, sunday: IsoDate): Promise<{ sent: number;
 }
 
 if (import.meta.filename === process.argv[1]) {
+  loadEnv();
   const db = openDb(config.dbPath);
   const sunday = process.argv[2] ?? formatDate(currentSunday(new Date()));
   const result = await runNudge(db, sunday);
