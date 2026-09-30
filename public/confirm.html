@@ -18,10 +18,12 @@
 <main>
   <p class="lede">你的團契這週會印出下面這些內容。</p>
   <div id="preview" class="preview"></div>
+  <p id="locked" class="muted" hidden>這週已經截稿，要改請洽幹事。</p>
 
   <div class="actions" id="actions" hidden>
     <button type="button" id="ok" class="primary">沒有異動</button>
     <button type="button" id="edit" class="ghost">我要改</button>
+    <button type="button" id="full" class="ghost">看完整週報</button>
   </div>
 
   <p id="done" class="done" hidden>已確認，謝謝。這週不會再收到提醒。</p>
@@ -70,6 +72,8 @@ async function boot() {
     sunday = session.currentSunday;
     document.getElementById('unit').textContent = session.member.unitName || '未綁定團契';
     document.getElementById('sunday').textContent = sunday;
+    const week = session.weeks.find((w) => w && w.sunday === sunday);
+    document.getElementById('locked').hidden = !(week && week.locked);
 
     const plan = await api('/api/plan');
     const mine = plan.items.filter((item) => item.startSunday <= sunday && item.endSunday >= sunday);
@@ -102,6 +106,10 @@ document.getElementById('ok').addEventListener('click', async () => {
 
 document.getElementById('edit').addEventListener('click', () => {
   location.href = '/liff/plan';
+});
+
+document.getElementById('full').addEventListener('click', () => {
+  location.href = '/liff/preview' + (sunday ? '?sunday=' + sunday : '');
 });
 
 boot();

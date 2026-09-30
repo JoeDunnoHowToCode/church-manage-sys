@@ -11,6 +11,9 @@
 
 * { box-sizing: border-box; }
 
+/* 有 display 設定的元素也要能用 hidden 屬性藏起來。 */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   padding: 0 0 40px;
@@ -147,3 +150,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .admin .pill { font-size: 12px; padding: 2px 8px; border: 1px solid currentColor; }
 .admin .pill.warn { color: var(--danger); }
 .admin .pill.ok { color: #2c5e44; }
+
+/* 團契端的新增表單與預覽。 */
+.add-form { border-top: 1px dashed var(--rule); margin-top: 12px; padding-top: 12px; }
+.field select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); }
+.tag.quiet { background: var(--ink-soft); }
+button.small { min-height: 36px; padding: 6px 12px; }
+.note { padding: 0 16px; }
+.sheet { display: block; width: 100%; height: calc(100vh - 120px); border: 0; background: #fff; }

@@ -69,6 +69,9 @@ CREATE TABLE item (
 
   updated_at    TEXT    NOT NULL,
   updated_by    INTEGER REFERENCES member(id),
+  -- 最後一次修改的來源，以及內容第一次由誰填入。後者用來計算幹事代填率。
+  updated_via   TEXT    NOT NULL DEFAULT 'system' CHECK (updated_via IN ('system', 'member', 'admin')),
+  filled_via    TEXT    CHECK (filled_via IN ('member', 'admin')),
 
   CHECK (end_sunday >= start_sunday)
 );
@@ -90,7 +93,8 @@ CREATE TABLE confirmation (
 CREATE TABLE placeholder (
   sunday      TEXT NOT NULL REFERENCES week(sunday),
   block       TEXT NOT NULL CHECK (block IN ('finance', 'roster', 'liturgy', 'sermon')),
-  image_path  TEXT,
+  -- 圖片以 data URL 存在資料庫裡，備份資料庫檔案時一起帶走。
+  image_data  TEXT,
   text        TEXT,
   PRIMARY KEY (sunday, block)
 );

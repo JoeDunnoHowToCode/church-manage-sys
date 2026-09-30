@@ -1,5 +1,4 @@
-// 伺服器層測試。團契端需要 LINE 驗證，這裡只驗證未帶憑證會被擋下；
-// 幹事端與渲染不依賴外部服務，完整測試。
+// 伺服器層測試。LINE 驗證與時鐘都換成可控的版本，團契端與幹事端的規則都實際走一遍。
 process.env.ADMIN_TOKEN = 'test-admin-token';
 process.env.LIFF_ID = 'test-liff-id';
 process.env.LINE_CHANNEL_ID = 'test-channel';
@@ -8,21 +7,36 @@ process.env.CHURCH_NAME = '範例長老教會';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
-import { openDb } from './db.ts';
+import { openDb, type Db } from './db.ts';
 import { createApp } from './server.ts';
-import { addRule, addUnit, ensureWeeks, syncSkeletons, addItem } from './repo.ts';
+import { ADMIN, addItem, addMember, addRule, addUnit, itemById, itemsForWeek, refreshWindow } from './repo.ts';
 import { parseDate, rollingWindow } from './week.ts';
+import { renderBulletin } from './render.ts';
 
-const ADMIN = 'test-admin-token';
+const ADMIN_TOKEN = 'test-admin-token';
+
+// 2026-07-31（五）08:00 台灣時間：正在編 8/02 這份週報，距離 18:00 截稿還有十小時。
+const BEFORE_DEADLINE = new Date('2026-07-31T00:00:00Z');
+// 同一天 18:30 台灣時間，已過截稿。
+const AFTER_DEADLINE = new Date('2026-07-31T10:30:00Z');
+
+let clock = BEFORE_DEADLINE;
+let db: Db;
 let server: Server;
 let base: string;
+let youth: number;
+let church: number;
 
 before(async () => {
-  const db = openDb(':memory:');
-  const window = rollingWindow(parseDate('2026-08-02'));
-  ensureWeeks(db, window);
+  db = openDb(':memory:');
+  refreshWindow(db, rollingWindow(BEFORE_DEADLINE));
 
-  const youth = addUnit(db, '少年團契', 'fellowship');
+  youth = addUnit(db, '少年團契', 'fellowship');
+  church = addUnit(db, '教會', 'church');
+  addMember(db, 'Uyouth', '少年同工', youth, 'contributor');
+  addMember(db, 'Uchurch', '教會幹事', church, 'secretary');
+  addMember(db, 'Unounit', '尚未分組', null, 'contributor');
+
   addRule(db, {
     unitId: youth,
     category: 'meeting',
@@ -31,20 +45,18 @@ before(async () => {
     defaultTime: '12:30',
     defaultPlace: '三樓大教室',
   });
-  syncSkeletons(db, window);
+  refreshWindow(db, rollingWindow(BEFORE_DEADLINE));
   addItem(
     db,
-    {
-      unitId: youth,
-      category: 'church',
-      startSunday: '2026-08-02',
-      endSunday: '2026-08-30',
-      body: '教會後停車場標線已重新劃記',
-    },
-    null,
+    { unitId: church, category: 'church', startSunday: '2026-08-02', endSunday: '2026-08-30', body: '教會後停車場標線已重新劃記' },
+    ADMIN,
   );
 
-  server = createServer(createApp(db));
+  const verify = async (token: string) => {
+    if (token === 'expired') throw new Error('expired');
+    return { userId: token, displayName: null };
+  };
+  server = createServer(createApp(db, { verify, clock: () => clock }));
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const address = server.address();
   base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
@@ -53,16 +65,130 @@ before(async () => {
 after(() => server.close());
 
 const admin = (path: string, init: RequestInit = {}) =>
-  fetch(base + path, { ...init, headers: { 'x-admin-token': ADMIN, ...(init.headers ?? {}) } });
+  fetch(base + path, { ...init, headers: { 'x-admin-token': ADMIN_TOKEN, ...(init.headers ?? {}) } });
+
+const asMember = (userId: string, path: string, init: RequestInit = {}) =>
+  fetch(base + path, {
+    ...init,
+    headers: { Authorization: `Bearer ${userId}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+  });
+
+const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
+
+async function withClock<T>(at: Date, run: () => Promise<T>): Promise<T> {
+  clock = at;
+  try {
+    return await run();
+  } finally {
+    clock = BEFORE_DEADLINE;
+  }
+}
 
 test('沒有登入資訊的團契端請求被擋下', async () => {
-  const response = await fetch(base + '/api/plan');
-  assert.equal(response.status, 401);
+  assert.equal((await fetch(base + '/api/plan')).status, 401);
+  assert.equal((await asMember('expired', '/api/plan')).status, 401);
+});
+
+test('未綁定的人看得到自己的 LINE 代碼，才能拿給幹事登記', async () => {
+  const response = await asMember('Ustranger', '/api/session', { method: 'POST' });
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /Ustranger/);
+});
+
+test('團契只看得到自己能發的分類', async () => {
+  const youthSession = await (await asMember('Uyouth', '/api/session', { method: 'POST' })).json();
+  assert.deepEqual(
+    youthSession.categories.map((c: { category: string }) => c.category),
+    ['meeting', 'fellowship'],
+  );
+  assert.equal(youthSession.currentSunday, '2026-08-02');
+  assert.equal(youthSession.weeks[0].locked, false);
+
+  const churchSession = await (await asMember('Uchurch', '/api/session', { method: 'POST' })).json();
+  assert.equal(churchSession.categories.length, 5);
+});
+
+test('團契不能發本會消息', async () => {
+  const response = await asMember(
+    'Uyouth',
+    '/api/item',
+    post({ category: 'church', startSunday: '2026-08-02', body: '想發本會消息' }),
+  );
+  assert.equal(response.status, 403);
+});
+
+test('跨週的團契消息在區間內每一週都會出現', async () => {
+  const response = await asMember(
+    'Uyouth',
+    '/api/item',
+    post({ category: 'fellowship', startSunday: '2026-08-02', endSunday: '2026-08-16', body: '暑期營隊開始報名' }),
+  );
+  assert.equal(response.status, 201);
+  for (const sunday of ['2026-08-02', '2026-08-09', '2026-08-16']) {
+    assert.equal(itemsForWeek(db, sunday).some((item) => item.body === '暑期營隊開始報名'), true, sunday);
+  }
+  assert.equal(itemsForWeek(db, '2026-08-23').some((item) => item.body === '暑期營隊開始報名'), false);
+});
+
+test('臨時聚會依日期自動歸入那一週的週報', async () => {
+  const response = await asMember(
+    'Uyouth',
+    '/api/item',
+    post({ category: 'meeting', eventDate: '2026-08-05', eventTime: '19:30', topic: '禱告會' }),
+  );
+  const { id } = await response.json();
+  assert.equal(itemById(db, id)!.startSunday, '2026-08-02');
+});
+
+test('刊登區間超出可排程範圍時說明原因', async () => {
+  const response = await asMember(
+    'Uyouth',
+    '/api/item',
+    post({ category: 'fellowship', startSunday: '2026-08-02', endSunday: '2027-06-06', body: '太久了' }),
+  );
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /範圍/);
+});
+
+test('截稿後不能改當週內容，但還沒截稿的週可以', async () => {
+  const thisWeek = itemsForWeek(db, '2026-08-02').find((item) => item.unitName === '少年團契' && item.ruleId);
+  const multiWeek = itemsForWeek(db, '2026-08-02').find((item) => item.body === '暑期營隊開始報名');
+  assert.ok(thisWeek && multiWeek);
+
+  await withClock(AFTER_DEADLINE, async () => {
+    const locked = await asMember('Uyouth', '/api/item', post({ id: thisWeek.id, topic: '來不及了' }));
+    assert.equal(locked.status, 409);
+
+    const stillOpen = await asMember('Uyouth', '/api/item', post({ id: multiWeek.id, body: '暑期營隊報名延長' }));
+    assert.equal(stillOpen.status, 200);
+
+    const late = await asMember(
+      'Uyouth',
+      '/api/item',
+      post({ category: 'fellowship', startSunday: '2026-08-02', body: '截稿後才想到' }),
+    );
+    assert.equal(late.status, 409);
+  });
+});
+
+test('不能改別的團契的內容', async () => {
+  const churchItem = itemsForWeek(db, '2026-08-02').find((item) => item.category === 'church');
+  const response = await asMember('Uyouth', '/api/item', post({ id: churchItem!.id, body: '偷改' }));
+  assert.equal(response.status, 403);
+});
+
+test('沒有綁定單位的人不能填內容', async () => {
+  assert.equal((await asMember('Unounit', '/api/plan')).status, 403);
+});
+
+test('規則產生的場次不能刪除', async () => {
+  const skeleton = itemsForWeek(db, '2026-08-09').find((item) => item.ruleId);
+  assert.equal((await asMember('Uyouth', `/api/item?id=${skeleton!.id}`, { method: 'DELETE' })).status, 403);
+  assert.equal((await admin(`/api/admin/item?id=${skeleton!.id}`, { method: 'DELETE' })).status, 403);
 });
 
 test('幹事端沒有權杖被擋下', async () => {
-  const response = await fetch(base + '/api/admin/review');
-  assert.equal(response.status, 401);
+  assert.equal((await fetch(base + '/api/admin/review')).status, 401);
 });
 
 test('前端設定不外流機密', async () => {
@@ -72,43 +198,79 @@ test('前端設定不外流機密', async () => {
   assert.equal(Object.hasOwn(body, 'lineChannelId'), false);
 });
 
-test('審核頁列出未確認單位與當週項目', async () => {
-  const body = await (await admin('/api/admin/review?sunday=2026-08-02')).json();
-  assert.equal(body.sunday, '2026-08-02');
+test('審核頁列出未確認單位、當週項目與代填率', async () => {
+  const body = await (await admin('/api/admin/review?sunday=2026-08-09')).json();
+  assert.equal(body.sunday, '2026-08-09');
   assert.deepEqual(body.pending.map((u: { name: string }) => u.name), ['少年團契']);
-  assert.equal(body.items.length, 2);
+  assert.equal(body.items.some((item: { body: string }) => item.body === '教會後停車場標線已重新劃記'), true);
+  assert.equal(body.weeks.length, 13);
+  assert.ok('week' in body.fillRate && 'toDate' in body.fillRate);
 });
 
-test('標記出刊後審核清單清空', async () => {
-  await admin('/api/admin/generate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sunday: '2026-08-09' }),
-  });
-  const body = await (await admin('/api/admin/review?sunday=2026-08-09')).json();
-  assert.equal(body.changed.length, 0);
+test('幹事可以新增本會消息，並修改任何單位的內容', async () => {
+  const created = await admin(
+    '/api/admin/item',
+    post({ unitId: church, category: 'prayer', startSunday: '2026-08-09', endSunday: '2026-08-23', body: '為教堂整修工程代禱' }),
+  );
+  assert.equal(created.status, 201);
+
+  const youthItem = itemsForWeek(db, '2026-08-09').find((item) => item.unitName === '少年團契' && item.ruleId);
+  const edited = await admin('/api/admin/item', post({ id: youthItem!.id, topic: '幹事代填的主題' }));
+  assert.equal(edited.status, 200);
+  assert.equal(itemById(db, youthItem!.id)!.filledVia, 'admin');
+});
+
+test('標記出刊後團契不能再改，幹事重新開放後又可以', async () => {
+  const skeleton = itemsForWeek(db, '2026-08-16').find((item) => item.ruleId)!;
+  await admin('/api/admin/generate', post({ sunday: '2026-08-16' }));
+  assert.equal((await asMember('Uyouth', '/api/item', post({ id: skeleton.id, topic: '出刊後' }))).status, 409);
+
+  await admin('/api/admin/reopen', post({ sunday: '2026-08-16', deadlineAt: '2026-08-14T18:00' }));
+  assert.equal((await asMember('Uyouth', '/api/item', post({ id: skeleton.id, topic: '重新開放後' }))).status, 200);
+});
+
+test('幹事貼上的佔位內容出現在週報上，團契的預覽則看不到', async () => {
+  await admin('/api/admin/placeholder', post({ sunday: '2026-08-02', block: 'finance', text: '感謝奉獻：共 12 人' }));
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  await admin('/api/admin/placeholder', post({ sunday: '2026-08-02', block: 'roster', image: png }));
+
+  const printed = await (await admin('/bulletin/2026-08-02')).text();
+  assert.match(printed, /感謝奉獻：共 12 人/);
+  assert.equal(printed.includes(png), true);
+
+  const preview = await (await asMember('Uyouth', '/api/preview?sunday=2026-08-02')).text();
+  assert.equal(preview.includes('感謝奉獻'), false);
+  assert.equal(preview.includes(png), false);
+  assert.match(preview, /停車場標線/);
+});
+
+test('佔位區塊拒絕非圖片的 data URL', async () => {
+  const response = await admin(
+    '/api/admin/placeholder',
+    post({ sunday: '2026-08-02', block: 'finance', image: 'data:text/html;base64,PHNjcmlwdD4=' }),
+  );
+  assert.equal(response.status, 400);
 });
 
 test('週報渲染包含當週內容與佔位提示', async () => {
-  const html = await (await admin('/bulletin/2026-08-02')).text();
+  const html = await (await admin('/bulletin/2026-08-09')).text();
   assert.match(html, /範例長老教會週報/);
-  assert.match(html, /第 31 週/);
+  assert.match(html, /第 32 週/);
   assert.match(html, /少年團契/);
   assert.match(html, /停車場標線/);
   assert.match(html, /此區塊由幹事貼上/);
 });
 
-test('渲染會跳脫使用者輸入的標記', async () => {
-  const db = openDb(':memory:');
-  ensureWeeks(db, rollingWindow(parseDate('2026-08-02')));
-  const unit = addUnit(db, '<img src=x onerror=alert(1)>', 'fellowship');
+test('渲染會跳脫使用者輸入的標記', () => {
+  const scratch = openDb(':memory:');
+  refreshWindow(scratch, rollingWindow(parseDate('2026-08-02')));
+  const unit = addUnit(scratch, '<img src=x onerror=alert(1)>', 'fellowship');
   addItem(
-    db,
+    scratch,
     { unitId: unit, category: 'church', startSunday: '2026-08-02', endSunday: '2026-08-02', body: '<script>bad()</script>' },
-    null,
+    ADMIN,
   );
-  const { renderBulletin } = await import('./render.ts');
-  const html = renderBulletin(db, '2026-08-02', '教會');
+  const html = renderBulletin(scratch, '2026-08-02', '教會');
   assert.equal(html.includes('<script>bad()</script>'), false);
   assert.equal(html.includes('onerror=alert(1)'), false);
   assert.match(html, /&lt;script&gt;/);
@@ -126,23 +288,18 @@ test('未知路徑回 404', async () => {
 });
 
 test('LIFF 頁面與樣式表能正常送出', async () => {
-  const plan = await fetch(base + '/liff/plan');
-  assert.equal(plan.status, 200);
-  assert.match(plan.headers.get('content-type') ?? '', /text\/html/);
-  assert.match(await plan.text(), /liff\/edge\/2\/sdk\.js/);
-
   // /liff 是 LIFF 的 Endpoint URL，打開 LIFF 連結時載入的就是這一頁。
   const entry = await fetch(base + '/liff');
   assert.equal(entry.status, 200);
   assert.match(await entry.text(), /沒有異動/);
 
-  const confirm = await fetch(base + '/liff/confirm');
-  assert.equal(confirm.status, 200);
-  assert.match(await confirm.text(), /沒有異動/);
+  for (const path of ['/liff/confirm', '/liff/plan', '/liff/preview', '/admin']) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get('content-type') ?? '', /text\/html/, path);
+  }
 
   const css = await fetch(base + '/app.css');
   assert.equal(css.status, 200);
   assert.match(css.headers.get('content-type') ?? '', /text\/css/);
-
-  assert.equal((await fetch(base + '/admin')).status, 200);
 });

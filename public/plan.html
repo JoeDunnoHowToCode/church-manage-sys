@@ -9,33 +9,40 @@
 </head>
 <body>
 <header class="bar">
-  <strong id="unit">載入中</strong>
-  <span id="range" class="muted"></span>
+  <div><strong id="unit">載入中</strong> <span id="range" class="muted"></span></div>
+  <button type="button" class="ghost small" id="preview">看完整週報</button>
 </header>
 
 <p id="error" class="error" hidden></p>
 
 <main id="weeks"></main>
 
-<template id="week-template">
-  <section class="week">
-    <h2><span class="date"></span><span class="tag" hidden>本週</span></h2>
-    <div class="items"></div>
-    <button type="button" class="add ghost">＋ 新增一則</button>
-  </section>
-</template>
-
 <script>
-const LIMITS = { topic: 20, leader: 20, body: 80 };
+// 畫面上的字數上限比伺服器嚴，目的是讓內容排得進週報那一格。
+const LIMITS = { topic: 20, leader: 20, body: 80, place: 20, eventTime: 10 };
+const DAY_MS = 86400000;
 let idToken = null;
+let session = null;
 let plan = { items: [] };
-let weeks = [];
-let currentSunday = null;
 
 function show(message) {
   const box = document.getElementById('error');
   box.textContent = message;
   box.hidden = !message;
+  if (message) box.scrollIntoView({ block: 'nearest' });
+}
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === false || value === null || value === undefined) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children) if (child) node.append(child);
+  return node;
 }
 
 async function api(path, options = {}) {
@@ -52,34 +59,52 @@ async function api(path, options = {}) {
   return data;
 }
 
-function field(item, name, label, placeholder) {
-  const wrap = document.createElement('label');
-  wrap.className = 'field';
-  wrap.innerHTML = '<span>' + label + '</span>';
+function addDays(iso, days) {
+  return new Date(Date.parse(iso + 'T12:00:00Z') + days * DAY_MS).toISOString().slice(0, 10);
+}
 
-  const input = document.createElement(name === 'body' ? 'textarea' : 'input');
-  input.value = item[name] || '';
-  input.placeholder = placeholder;
-  input.maxLength = LIMITS[name];
+function categoryTitle(category) {
+  const match = session.categories.find((c) => c.category === category);
+  return match ? match.title : category;
+}
 
-  const counter = document.createElement('em');
-  const updateCounter = () => {
-    const left = LIMITS[name] - input.value.length;
+function weekOf(sunday) {
+  return session.weeks.find((week) => week && week.sunday === sunday);
+}
+
+function isLocked(sunday) {
+  const week = weekOf(sunday);
+  return week ? week.locked : true;
+}
+
+function counted(input, limit) {
+  const counter = el('em');
+  const update = () => {
+    const left = limit - input.value.length;
     counter.textContent = '還可以寫 ' + left + ' 字';
     counter.classList.toggle('tight', left <= 5);
   };
-  updateCounter();
+  input.addEventListener('input', update);
+  update();
+  return counter;
+}
 
+// 已存在項目的欄位，停止輸入 0.6 秒後自動存檔。
+function field(item, name, label, placeholder, disabled) {
+  const input = el(name === 'body' ? 'textarea' : 'input', {
+    placeholder,
+    maxlength: LIMITS[name],
+    disabled,
+  });
+  input.value = item[name] || '';
   let timer;
   input.addEventListener('input', () => {
-    updateCounter();
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
-        const payload = { id: item.id, startSunday: item.startSunday };
+        const payload = { id: item.id };
         payload[name] = input.value;
-        const saved = await api('/api/item', { method: 'POST', body: JSON.stringify(payload) });
-        item.id = saved.id;
+        await api('/api/item', { method: 'POST', body: JSON.stringify(payload) });
         item[name] = input.value;
         show('');
       } catch (err) {
@@ -87,77 +112,161 @@ function field(item, name, label, placeholder) {
       }
     }, 600);
   });
+  return el('label', { class: 'field' }, el('span', { text: label }), input, counted(input, LIMITS[name]));
+}
 
-  wrap.append(input, counter);
-  return wrap;
+function endWeekOptions(fromSunday, selected) {
+  return session.weeks
+    .filter((week) => week && week.sunday >= fromSunday)
+    .map((week) => {
+      const option = el('option', { value: week.sunday, text: week.sunday + '（第 ' + week.seq + ' 週）' });
+      option.selected = week.sunday === selected;
+      return option;
+    });
+}
+
+function endWeekSelect(item, disabled) {
+  const select = el('select', { disabled }, ...endWeekOptions(item.startSunday, item.endSunday));
+  select.addEventListener('change', async () => {
+    try {
+      await api('/api/item', { method: 'POST', body: JSON.stringify({ id: item.id, endSunday: select.value }) });
+      item.endSunday = select.value;
+      show('');
+    } catch (err) {
+      show(err.message);
+    }
+  });
+  return el('label', { class: 'field' }, el('span', { text: '刊登到哪一週' }), select);
 }
 
 function renderItem(item) {
-  const card = document.createElement('div');
-  card.className = 'item';
-
-  if (item.eventDate) {
-    const when = document.createElement('p');
-    when.className = 'when';
-    when.textContent = item.eventDate + (item.eventTime ? ' ' + item.eventTime : '') +
-      (item.place ? ' · ' + item.place : '');
-    card.append(when);
-  }
+  const locked = isLocked(item.endSunday);
+  const card = el('div', { class: 'item' });
 
   if (item.category === 'meeting') {
-    card.append(field(item, 'topic', '主題', '例：八八節'));
-    card.append(field(item, 'leader', '主理', '例：青年同工'));
+    const when = [item.eventDate, item.eventTime, item.place].filter(Boolean).join(' · ');
+    card.append(el('p', { class: 'when', text: when }));
+    card.append(field(item, 'topic', '主題', '例：八八節；暫停就寫「本週暫停」', locked));
+    card.append(field(item, 'leader', '主理', '例：青年同工', locked));
   } else {
-    card.append(field(item, 'body', '內容', '這一則要印在週報上的文字'));
+    card.append(el('p', { class: 'when', text: categoryTitle(item.category) }));
+    card.append(field(item, 'body', '內容', '要印在週報上的文字', locked));
+    card.append(endWeekSelect(item, locked));
   }
 
-  if (!item.ruleId) {
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'ghost danger';
-    remove.textContent = '刪除這則';
-    remove.addEventListener('click', async () => {
-      if (!item.id) { card.remove(); return; }
-      try {
-        await api('/api/item?id=' + item.id, { method: 'DELETE' });
-        card.remove();
-      } catch (err) { show(err.message); }
-    });
-    card.append(remove);
+  if (locked) {
+    card.append(el('p', { class: 'muted', text: '已截稿，要改請洽幹事。' }));
+  } else if (!item.ruleId) {
+    card.append(
+      el('button', {
+        type: 'button',
+        class: 'ghost danger',
+        text: '刪除這則',
+        onclick: async () => {
+          try {
+            await api('/api/item?id=' + item.id, { method: 'DELETE' });
+            await reload();
+          } catch (err) {
+            show(err.message);
+          }
+        },
+      }),
+    );
   }
-
   return card;
+}
+
+function addForm(week) {
+  const category = el('select', { name: 'category' },
+    ...session.categories.map((c) => el('option', { value: c.category, text: c.title })));
+
+  const date = el('input', { type: 'date', name: 'eventDate', min: week.sunday, max: addDays(week.sunday, 6) });
+  date.value = week.sunday;
+  const time = el('input', { name: 'eventTime', placeholder: '例：19:30', maxlength: LIMITS.eventTime });
+  const place = el('input', { name: 'place', placeholder: '例：副堂', maxlength: LIMITS.place });
+  const topic = el('input', { name: 'topic', placeholder: '例：家庭聚會', maxlength: LIMITS.topic });
+  const leader = el('input', { name: 'leader', placeholder: '例：青年同工', maxlength: LIMITS.leader });
+  const meeting = el('div', {},
+    el('label', { class: 'field' }, el('span', { text: '日期' }), date),
+    el('label', { class: 'field' }, el('span', { text: '時間' }), time),
+    el('label', { class: 'field' }, el('span', { text: '地點' }), place),
+    el('label', { class: 'field' }, el('span', { text: '主題' }), topic, counted(topic, LIMITS.topic)),
+    el('label', { class: 'field' }, el('span', { text: '主理' }), leader, counted(leader, LIMITS.leader)));
+
+  const body = el('textarea', { name: 'body', placeholder: '要印在週報上的文字', maxlength: LIMITS.body });
+  const endSunday = el('select', { name: 'endSunday' }, ...endWeekOptions(week.sunday, week.sunday));
+  const message = el('div', {},
+    el('label', { class: 'field' }, el('span', { text: '內容' }), body, counted(body, LIMITS.body)),
+    el('label', { class: 'field' }, el('span', { text: '刊登到哪一週' }), endSunday));
+
+  const toggle = () => {
+    const isMeeting = category.value === 'meeting';
+    meeting.hidden = !isMeeting;
+    message.hidden = isMeeting;
+  };
+  category.addEventListener('change', toggle);
+  toggle();
+
+  const form = el('form', { class: 'add-form', hidden: true },
+    el('label', { class: 'field' }, el('span', { text: '分類' }), category),
+    meeting,
+    message,
+    el('button', { type: 'submit', class: 'primary', text: '新增' }));
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const isMeeting = category.value === 'meeting';
+    if (isMeeting && !topic.value.trim()) { show('聚會要填主題'); return; }
+    if (!isMeeting && !body.value.trim()) { show('請填內容'); return; }
+    const payload = isMeeting
+      ? { category: 'meeting', eventDate: date.value, eventTime: time.value, place: place.value, topic: topic.value, leader: leader.value }
+      : { category: category.value, startSunday: week.sunday, endSunday: endSunday.value, body: body.value };
+    try {
+      await api('/api/item', { method: 'POST', body: JSON.stringify(payload) });
+      show('');
+      await reload();
+    } catch (err) {
+      show(err.message);
+    }
+  });
+  return form;
 }
 
 function render() {
   const host = document.getElementById('weeks');
-  const template = document.getElementById('week-template');
   host.textContent = '';
 
-  for (const week of weeks) {
+  for (const week of session.weeks) {
     if (!week) continue;
-    const node = template.content.cloneNode(true);
-    node.querySelector('.date').textContent = week.sunday + '（第 ' + week.seq + ' 週）';
-    if (week.sunday === currentSunday) node.querySelector('.tag').hidden = false;
+    const heading = el('h2', {}, el('span', { text: week.sunday + '（第 ' + week.seq + ' 週）' }));
+    if (week.sunday === session.currentSunday) heading.append(el('span', { class: 'tag', text: '本週' }));
+    if (week.locked) heading.append(el('span', { class: 'tag quiet', text: '已截稿' }));
 
-    const list = node.querySelector('.items');
+    const section = el('section', { class: 'week' }, heading);
+    if (week.occasion) section.append(el('p', { class: 'muted', text: week.occasion }));
+
     const mine = plan.items.filter((item) => item.startSunday === week.sunday);
-    if (mine.length === 0) {
-      const none = document.createElement('p');
-      none.className = 'muted';
-      none.textContent = '這一週還沒有內容。';
-      list.append(none);
+    if (mine.length === 0) section.append(el('p', { class: 'muted', text: '這一週還沒有內容。' }));
+    for (const item of mine) section.append(renderItem(item));
+
+    if (!week.locked) {
+      const form = addForm(week);
+      const open = el('button', {
+        type: 'button',
+        class: 'add ghost',
+        text: '＋ 新增一則',
+        onclick: () => { form.hidden = false; open.hidden = true; },
+      });
+      section.append(open, form);
     }
-    for (const item of mine) list.append(renderItem(item));
-
-    node.querySelector('.add').addEventListener('click', (event) => {
-      const fresh = { id: 0, category: 'fellowship', startSunday: week.sunday, endSunday: week.sunday };
-      plan.items.push(fresh);
-      event.target.before(renderItem(fresh));
-    });
-
-    host.append(node);
+    host.append(section);
   }
+}
+
+async function reload() {
+  plan = await api('/api/plan');
+  document.getElementById('range').textContent = plan.from + ' 起 13 週';
+  render();
 }
 
 async function boot() {
@@ -167,18 +276,17 @@ async function boot() {
     if (!liff.isLoggedIn()) { liff.login(); return; }
     idToken = liff.getIDToken();
 
-    const session = await api('/api/session', { method: 'POST' });
-    weeks = session.weeks;
-    currentSunday = session.currentSunday;
+    session = await api('/api/session', { method: 'POST' });
     document.getElementById('unit').textContent = session.member.unitName || '未綁定團契';
-
-    plan = await api('/api/plan');
-    document.getElementById('range').textContent = plan.from + ' 起 13 週';
-    render();
+    await reload();
   } catch (err) {
     show(err.message);
   }
 }
+
+document.getElementById('preview').addEventListener('click', () => {
+  location.href = '/liff/preview' + (session ? '?sunday=' + session.currentSunday : '');
+});
 
 boot();
 </script>

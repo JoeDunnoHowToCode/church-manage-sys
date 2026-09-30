@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>完整週報預覽</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="bar">
+  <strong>完整週報預覽</strong>
+  <button type="button" class="ghost small" id="back">返回</button>
+</header>
+
+<p id="error" class="error" hidden></p>
+<p class="muted note">財務、聖工分擔等區塊由幹事貼上，預覽只顯示位置。</p>
+
+<iframe id="sheet" class="sheet" title="週報預覽" sandbox=""></iframe>
+
+<script>
+function show(message) {
+  const box = document.getElementById('error');
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+async function boot() {
+  try {
+    const settings = await (await fetch('/api/config')).json();
+    await liff.init({ liffId: settings.liffId });
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+
+    const sunday = new URLSearchParams(location.search).get('sunday');
+    const query = sunday ? '?sunday=' + encodeURIComponent(sunday) : '';
+    const response = await fetch('/api/preview' + query, {
+      headers: { Authorization: 'Bearer ' + liff.getIDToken() },
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || '載入失敗');
+    }
+    document.getElementById('sheet').srcdoc = await response.text();
+  } catch (err) {
+    show(err.message);
+  }
+}
+
+document.getElementById('back').addEventListener('click', () => history.back());
+boot();
+</script>
+</body>
+</html>

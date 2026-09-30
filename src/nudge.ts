@@ -3,8 +3,8 @@
 import { config, loadEnv } from './config.ts';
 import { openDb, type Db } from './db.ts';
 import { pushText } from './line.ts';
-import { listMembers, pendingUnits, type Member } from './repo.ts';
-import { currentSunday, formatDate, type IsoDate } from './week.ts';
+import { listMembers, pendingUnits, refreshWindow, type Member } from './repo.ts';
+import { currentSunday, formatDate, rollingWindow, type IsoDate } from './week.ts';
 
 export function nudgeTargets(db: Db, sunday: IsoDate): Member[] {
   const pending = new Set(pendingUnits(db, sunday).map((unit) => unit.id));
@@ -45,6 +45,7 @@ export async function runNudge(db: Db, sunday: IsoDate): Promise<{ sent: number;
 if (import.meta.filename === process.argv[1]) {
   loadEnv();
   const db = openDb(config.dbPath);
+  refreshWindow(db, rollingWindow(new Date()));
   const sunday = process.argv[2] ?? formatDate(currentSunday(new Date()));
   const result = await runNudge(db, sunday);
   console.log(`${sunday} 催稿：送出 ${result.sent} 則，失敗 ${result.failed} 則`);
