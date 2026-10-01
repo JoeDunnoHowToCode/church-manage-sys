@@ -30,9 +30,10 @@
 - [x] 建立 LIFF app，把 LIFF ID 填進 `.env`（Endpoint URL 等主機確定後再改成正式網址）
 - [x] 補上 `.env` 的 `ADMIN_TOKEN`
 - [ ] provider「Joe」改成教會名稱，加牧師或幹事為管理員
-- [ ] 決定官方帳號（沿用現有或另開），開通 Messaging API，取得 access token
+- [x] 另開週報專用官方帳號（@297maltt），開通 Messaging API，access token 驗證有效
+- [ ] 確認官方帳號與 LINE Login channel 在同一個 provider，並在 Basic settings 連結它
 - [ ] 決定主機：A 臨時通道、B 常開電腦加正式通道、C 雲端主機
-- [ ] 在 `.env` 填上 `CHURCH_NAME`，週報抬頭才會顯示教會全名
+- [x] 在 `.env` 填上 `CHURCH_NAME`
 
 ## 等你決定後由我做
 
