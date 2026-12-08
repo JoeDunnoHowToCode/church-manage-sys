@@ -413,6 +413,11 @@ export function addMember(
   return row.id;
 }
 
+// 回傳 false 表示沒有這位成員。
+export function deactivateMember(db: Db, id: number): boolean {
+  return db.prepare('UPDATE member SET active = 0 WHERE id = ?').run(id).changes > 0;
+}
+
 export function memberByLineId(db: Db, lineUserId: string): Member | null {
   const row = db
     .prepare(
