@@ -153,7 +153,7 @@
 ### 4.7 停用單位、成員、規則（D4）
 
 - 新增 `deactivateUnit`、`deactivateMember`、`deactivateRule`、`listRules`。
-- 端點：`POST /api/admin/unit/deactivate`、`POST /api/admin/member/deactivate`、`POST /api/admin/rule/deactivate`、`GET /api/admin/rules`。
+- 端點：`POST /api/admin/unit/deactivate`、`POST /api/admin/member/deactivate`、`POST /api/admin/rule/deactivate`、`GET /api/admin/rules`。（實作時修正）不另外寫 `listRules`，`GET /api/admin/rules` 直接使用既有的 `activeRules`。
 - 停用單位時，該單位的規則一律不再產生場次：`activeRules` 改成同時要求所屬單位仍在使用中。單位底下的成員維持原狀，因為停用的單位已經不會出現在催稿名單裡。
 - 採用 D4-A：停用規則時，在同一個交易裡刪除符合以下**全部**條件的場次：
   - 由這條規則產生（`rule_id` 相符）
@@ -162,7 +162,7 @@
 - 停用單位時，對該單位底下的每一條規則做同樣的清理。
 - 端點回傳刪除了幾筆，後台顯示「已移除 N 筆未來的空白場次」。
 - 後台：單位、成員、規則三個列表各加一個「停用」按鈕；規則目前根本沒有列表，要補上。
-- 不做「重新啟用」：要恢復就重新新增。
+- 不做「重新啟用」按鈕：要恢復就重新新增。（實作時修正）成員與單位原本有唯一限制，重新新增會被擋住或維持停用，所以改成同一個 LINE 代碼或單位名稱再新增一次，就恢復使用。
 
 ### 4.8 出刊快照（D2）
 
@@ -294,17 +294,35 @@
 
 ### 5.7 停用
 
-- [ ] 停用的單位不出現在單位列表，也不在催稿名單裡 -> verify: `node --test src/repo.test.ts`
-- [ ] 停用的成員無法登入 LIFF，回 403 -> verify: `node --test src/server.test.ts`
-- [ ] 停用的規則不再產生新場次 -> verify: `node --test src/repo.test.ts`
-- [ ] 停用單位後，它的規則不再產生新場次 -> verify: `node --test src/repo.test.ts`
-- [ ] 停用規則時，刪除未截稿週裡、沒人動過的空白場次 -> verify: `node --test src/repo.test.ts`
-- [ ] 停用規則時，有人改過任何欄位（包括只改地點）的場次保留 -> verify: `node --test src/repo.test.ts`
-- [ ] 停用單位時，它所有規則的未來空白場次一併刪除 -> verify: `node --test src/repo.test.ts`
-- [ ] 停用端點回傳刪除的筆數 -> verify: `node --test src/server.test.ts`
-- [ ] 已截稿的週、已有人填內容的場次不受影響 -> verify: `node --test src/repo.test.ts`
-- [ ] `GET /api/admin/rules` 列出使用中的規則 -> verify: `node --test src/server.test.ts`
-- [ ] 後台三個列表都有停用按鈕 -> verify: 截圖 `screenshots/stage-0/deactivate.jpg`
+- [x] 停用的單位不出現在單位列表，也不在催稿名單裡 -> verify: `node --test src/repo.test.ts`
+- [x] 停用的成員無法登入 LIFF，回 403 -> verify: `node --test src/server.test.ts`
+- [x] 停用的規則不再產生新場次 -> verify: `node --test src/repo.test.ts`
+- [x] 停用單位後，它的規則不再產生新場次 -> verify: `node --test src/repo.test.ts`
+- [x] 停用規則時，刪除未截稿週裡、沒人動過的空白場次 -> verify: `node --test src/repo.test.ts`
+- [x] 停用規則時，有人改過任何欄位（包括只改地點）的場次保留 -> verify: `node --test src/repo.test.ts`
+- [x] 停用單位時，它所有規則的未來空白場次一併刪除 -> verify: `node --test src/repo.test.ts`
+- [x] 停用端點回傳刪除的筆數 -> verify: `node --test src/server.test.ts`
+- [x] 已截稿的週、已有人填內容的場次不受影響 -> verify: `node --test src/repo.test.ts`
+- [x] `GET /api/admin/rules` 列出使用中的規則 -> verify: `node --test src/server.test.ts`
+- [x] 後台三個列表都有停用按鈕 -> verify: 截圖 `screenshots/stage-0/deactivate.jpg`、`screenshots/stage-0/deactivate-units.jpg`。展示版實測：停用「早禱會」規則後顯示「已停用，移除 13 筆未來的空白場次」，該規則從列表消失
+- [x] （實作時發現）停用的成員用同一個 LINE 代碼重新綁定後恢復使用 -> verify: `node --test src/server.test.ts`
+- [x] （實作時發現）停用的單位用同一個名稱重新新增後恢復使用 -> verify: `node --test src/server.test.ts`
+  ```
+  （node --test src/repo.test.ts src/server.test.ts）
+  ok 24 - 停用的單位不出現在單位列表，也不在催稿名單裡
+  ok 25 - 停用的規則不再產生新場次
+  ok 26 - 停用單位後，它的規則不再產生新場次
+  ok 27 - 停用規則時，刪除未截稿週裡沒人動過的空白場次
+  ok 28 - 停用規則時，有人改過任何欄位的場次保留，已截稿的週也不動
+  ok 29 - 停用單位時，它所有規則的未來空白場次一併刪除
+  ok 63 - 停用的成員無法再使用 LIFF 頁面
+  ok 64 - 停用的成員重新綁定後可以再使用
+  ok 65 - 停用的單位用同一個名稱重新新增後恢復使用
+  ok 66 - 後台列出使用中的規則，停用規則後回傳清掉的空白場次筆數
+  # pass 66
+  # fail 0
+  ```
+  第 28 條在實作後才寫，已用反向驗證確認有效。
 
 ### 5.8 出刊快照
 

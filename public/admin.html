@@ -92,7 +92,7 @@
   </label>
   <button type="button" class="ghost" id="add-unit">新增單位</button>
 </div>
-<table><thead><tr><th>ID</th><th>名稱</th><th>分類</th></tr></thead><tbody id="units"></tbody></table>
+<table><thead><tr><th>ID</th><th>名稱</th><th>分類</th><th></th></tr></thead><tbody id="units"></tbody></table>
 
 <h2>成員綁定</h2>
 <p class="muted">請對方先開啟 LIFF 頁面，畫面會顯示一串 U 開頭的代碼，貼到這裡。</p>
@@ -109,7 +109,7 @@
   </label>
   <button type="button" class="ghost" id="add-member">綁定</button>
 </div>
-<table><thead><tr><th>ID</th><th>名稱</th><th>單位</th><th>角色</th></tr></thead><tbody id="members"></tbody></table>
+<table><thead><tr><th>ID</th><th>名稱</th><th>單位</th><th>角色</th><th></th></tr></thead><tbody id="members"></tbody></table>
 
 <h2>重複規則</h2>
 <p class="muted">規則只產生日期、時間、地點，主題與主理由各單位自己填。</p>
@@ -132,6 +132,7 @@
   <label>地點 <input id="r-place" placeholder="三樓大教室"></label>
   <button type="button" class="ghost" id="add-rule">新增規則</button>
 </div>
+<table><thead><tr><th>ID</th><th>單位</th><th>週期</th><th>時間</th><th>地點</th><th></th></tr></thead><tbody id="rules"></tbody></table>
 
 </div>
 <script>
@@ -395,14 +396,41 @@ async function loadSetup() {
 
   const unitTable = $('units');
   unitTable.textContent = '';
-  for (const unit of units) unitTable.append(row([unit.id, unit.name, UNIT_LABELS[unit.category] || unit.category]));
+  for (const unit of units) {
+    unitTable.append(row([unit.id, unit.name, UNIT_LABELS[unit.category] || unit.category,
+      deactivateButton('單位「' + unit.name + '」', '/api/admin/unit/deactivate', unit.id)]));
+  }
 
   fillSelect($('m-unit'), [['', '（不綁定）'], ...units.map((u) => [u.id, u.name])], '');
   fillSelect($('r-unit'), units.map((u) => [u.id, u.name]), units[0] && units[0].id);
 
   const members = $('members');
   members.textContent = '';
-  for (const m of data.members) members.append(row([m.id, m.displayName, m.unitName, ROLE_LABELS[m.role] || m.role]));
+  for (const m of data.members) {
+    members.append(row([m.id, m.displayName, m.unitName, ROLE_LABELS[m.role] || m.role,
+      deactivateButton('成員「' + m.displayName + '」', '/api/admin/member/deactivate', m.id)]));
+  }
+
+  const rules = $('rules');
+  rules.textContent = '';
+  const ruleLabels = Object.fromEntries([...$('r-rrule').options].map((o) => [o.value, o.textContent]));
+  const unitNames = Object.fromEntries(units.map((u) => [u.id, u.name]));
+  for (const r of (await api('/api/admin/rules')).rules) {
+    rules.append(row([r.id, unitNames[r.unitId], ruleLabels[r.rrule] || r.rrule, r.defaultTime, r.defaultPlace,
+      deactivateButton(unitNames[r.unitId] + '的這條規則', '/api/admin/rule/deactivate', r.id)]));
+  }
+}
+
+// 停用不能復原，只能重新新增，所以先確認。單位與規則會一併移除還沒有人填過的未來空白場次。
+function deactivateButton(label, path, id) {
+  return el('button', { type: 'button', class: 'ghost small danger', text: '停用', onclick: async () => {
+    if (!confirm('停用' + label + '？還沒截稿、也沒有人填過的未來空白場次會一併移除。')) return;
+    try {
+      const result = await api(path, { method: 'POST', body: JSON.stringify({ id }) });
+      notify(result.removed ? '已停用，移除 ' + result.removed + ' 筆未來的空白場次' : '已停用');
+      await load();
+    } catch (err) { show(err.message); }
+  } });
 }
 
 async function load() {
