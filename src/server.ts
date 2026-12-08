@@ -9,6 +9,7 @@ import { verifyIdToken, type LineIdentity } from './line.ts';
 import * as repo from './repo.ts';
 import { bulletinSunday, currentSunday, formatDate, parseDate, rollingWindow, type IsoDate } from './week.ts';
 import { dumpJson, weekCsv } from './export.ts';
+import { loadSettings, saveSettings } from './settings.ts';
 import { SECTIONS, renderBulletin } from './render.ts';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
@@ -30,6 +31,8 @@ const MEMBER_FIELDS = ['topic', 'leader', 'body', 'eventTime', 'place', 'endSund
 const ADMIN_FIELDS = [...MEMBER_FIELDS, 'eventDate', 'startSunday', 'sortOrder'];
 
 const JSON_LIMIT = 256_000;
+// 快照保留天數的選項，0 代表永不刪除。
+const RETENTION_CHOICES = [0, 90, 30, 7];
 // 佔位區塊的圖片以 base64 傳送，約比原檔大三分之一。
 const PLACEHOLDER_LIMIT = 4_000_000;
 
@@ -438,6 +441,14 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         });
         if (error) throw new HttpError(400, error);
         return json(res, 200, { sunday: body.sunday, block: body.block });
+      }
+
+      if (route === 'POST /api/admin/setting/snapshot-retention') {
+        const body = await readJsonBody(req);
+        const days = Number(body.days);
+        if (!RETENTION_CHOICES.includes(days)) throw new HttpError(400, '保留期限只能是永不刪除、90、30 或 7 天');
+        saveSettings(config.settingsPath, { snapshotRetentionDays: days });
+        return json(res, 200, { snapshotRetentionDays: days });
       }
 
       if (route === 'POST /api/admin/reopen') {
