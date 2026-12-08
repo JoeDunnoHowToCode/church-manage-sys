@@ -393,3 +393,12 @@ test('停用的成員無法再使用 LIFF 頁面', async () => {
 
   assert.equal((await asMember('Uleaving', '/api/session', { method: 'POST' })).status, 403);
 });
+
+test('停用的成員重新綁定後可以再使用', async () => {
+  const created = await (await admin('/api/admin/member', post({ lineUserId: 'Ureturning', displayName: '回任同工', unitId: youth }))).json();
+  await admin('/api/admin/member/deactivate', post({ id: created.id }));
+
+  await admin('/api/admin/member', post({ lineUserId: 'Ureturning', displayName: '回任同工', unitId: youth }));
+
+  assert.equal((await asMember('Ureturning', '/api/session', { method: 'POST' })).status, 200);
+});
