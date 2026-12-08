@@ -384,3 +384,12 @@ test('節期送出空白時，恢復成推算的節期', async () => {
   assert.doesNotMatch(printed, /自訂節期/);
   assert.match(printed, /聖經學院奉獻主日/);
 });
+
+test('停用的成員無法再使用 LIFF 頁面', async () => {
+  const created = await (await admin('/api/admin/member', post({ lineUserId: 'Uleaving', displayName: '卸任同工', unitId: youth }))).json();
+
+  const response = await admin('/api/admin/member/deactivate', post({ id: created.id }));
+  assert.equal(response.status, 200);
+
+  assert.equal((await asMember('Uleaving', '/api/session', { method: 'POST' })).status, 403);
+});
