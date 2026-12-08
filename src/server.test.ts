@@ -354,3 +354,14 @@ test('首頁導向 LIFF 入口', async () => {
   assert.equal(response.status, 302);
   assert.equal(response.headers.get('location'), '/liff');
 });
+
+test('印出的週報與後台的佔位區塊都不含講章大綱', async () => {
+  const printed = await (await admin('/bulletin/2026-08-02')).text();
+  assert.doesNotMatch(printed, /講章大綱/);
+
+  const review = await (await admin('/api/admin/review?sunday=2026-08-02')).json();
+  assert.deepEqual(
+    review.placeholderBlocks.map((p: { block: string }) => p.block),
+    ['liturgy', 'roster', 'finance'],
+  );
+});
