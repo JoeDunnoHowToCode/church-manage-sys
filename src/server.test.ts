@@ -365,3 +365,22 @@ test('印出的週報與後台的佔位區塊都不含講章大綱', async () =>
     ['liturgy', 'roster', 'finance'],
   );
 });
+
+test('幹事設定節期後，週報顯示新的名稱', async () => {
+  const response = await admin('/api/admin/occasion', post({ sunday: '2026-09-20', name: '設立七十週年感恩主日' }));
+  assert.equal(response.status, 200);
+
+  const printed = await (await admin('/bulletin/2026-09-20')).text();
+  assert.match(printed, /設立七十週年感恩主日/);
+});
+
+test('節期送出空白時，恢復成推算的節期', async () => {
+  await admin('/api/admin/occasion', post({ sunday: '2026-09-20', name: '自訂節期' }));
+
+  const response = await admin('/api/admin/occasion', post({ sunday: '2026-09-20', name: '' }));
+  assert.equal(response.status, 200);
+
+  const printed = await (await admin('/bulletin/2026-09-20')).text();
+  assert.doesNotMatch(printed, /自訂節期/);
+  assert.match(printed, /聖經學院奉獻主日/);
+});
