@@ -308,6 +308,9 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       if (route === 'GET /api/admin/review') {
         const window = rollingWindow(now);
         repo.refreshWindow(db, window);
+        // 跟補週一樣在進站時做，不另外開排程。
+        const settings = loadSettings(config.settingsPath);
+        repo.pruneSnapshots(db, settings.snapshotRetentionDays, now);
         const sunday = sundayParam(url, now);
         return json(res, 200, {
           sunday,
@@ -320,6 +323,8 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           fillRate: { week: repo.fillRateForWeek(db, sunday), toDate: repo.fillRateToDate(db) },
           sections: SECTIONS,
           placeholderBlocks: repo.PLACEHOLDERS,
+          snapshotRetentionDays: settings.snapshotRetentionDays,
+          hasSnapshot: repo.snapshotFor(db, sunday) !== null,
           weeks: window.map(formatDate),
         });
       }
@@ -516,6 +521,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 export function start(): void {
   loadEnv();
   const db = openDb(config.dbPath);
+  loadSettings(config.settingsPath); // settings.json 壞掉時在啟動當下就停，不要等到幹事打開後台
   repo.refreshWindow(db, rollingWindow(new Date()));
   createServer(createApp(db)).listen(config.port, () => {
     console.log(`週報系統啟動於 http://localhost:${config.port}`);
