@@ -294,3 +294,11 @@ test('停用的規則不再產生新場次', () => {
 
   assert.equal(syncSkeletons(db, WINDOW), 0);
 });
+
+test('停用單位後，它的規則不再產生新場次', () => {
+  const { db, youth } = seeded();
+
+  deactivateUnit(db, youth);
+
+  assert.equal(syncSkeletons(db, WINDOW), 0);
+});
