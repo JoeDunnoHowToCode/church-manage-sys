@@ -326,22 +326,42 @@
 
 ### 5.8 出刊快照
 
-- [ ] 標記出刊時存下當下的週報 -> verify: `node --test src/repo.test.ts`
-- [ ] 出刊後團契改了跨週消息，`/printed` 仍然是原本的內容，即時版會變 -> verify: `node --test src/server.test.ts`
-- [ ] 重複標記出刊時覆蓋快照 -> verify: `node --test src/repo.test.ts`
-- [ ] 沒有快照的週，`/printed` 回 404 -> verify: `node --test src/server.test.ts`
-- [ ] 後台在已出刊的週顯示「看已出刊版本」 -> verify: 截圖 `screenshots/stage-0/printed.jpg`
-- [ ] 沒有 `settings.json` 時使用預設值 -> verify: `node --test src/settings.test.ts`
-- [ ] `settings.json` 缺少某個欄位時，用預設值補上 -> verify: `node --test src/settings.test.ts`
-- [ ] 寫入設定時，不認得的欄位原樣保留 -> verify: `node --test src/settings.test.ts`
-- [ ] `settings.json` 不是合法 JSON 時，丟出寫明檔案路徑的錯誤 -> verify: `node --test src/settings.test.ts`
-- [ ] `settings.json` 不進 git -> verify: `git check-ignore settings.json`
-- [ ] 沒設定保留期限時，任何快照都不會被刪除 -> verify: `node --test src/repo.test.ts`
-- [ ] 保留 30 天時，主日早於 30 天前的快照會刪除，較新的保留 -> verify: `node --test src/repo.test.ts`
-- [ ] 快照刪除後，該週的週報資料仍在，即時版仍能打開 -> verify: `node --test src/server.test.ts`
-- [ ] 保留期限設成 0、90、30、7 以外的值時回 400 -> verify: `node --test src/server.test.ts`
-- [ ] 幹事載入後台時，會清掉過期的快照 -> verify: `node --test src/server.test.ts`
-- [ ] 後台可以選擇保留期限，旁邊有說明文字 -> verify: 截圖 `screenshots/stage-0/retention.jpg`
+- [x] 標記出刊時存下當下的週報 -> verify: `node --test src/server.test.ts`（實作時改在伺服器層測試：排版在 render.ts，存快照由 server.ts 負責）
+- [x] 出刊後團契改了跨週消息，`/printed` 仍然是原本的內容，即時版會變 -> verify: `node --test src/server.test.ts`
+- [x] 重複標記出刊時覆蓋快照 -> verify: `node --test src/repo.test.ts`
+- [x] 沒有快照的週，`/printed` 回 404 -> verify: `node --test src/server.test.ts`
+- [x] 後台在已出刊的週顯示「看已出刊版本」 -> verify: 截圖 `screenshots/stage-0/printed.png`。展示版實測：標記出刊後出現「看已出刊版本」，打開回 200
+- [x] 沒有 `settings.json` 時使用預設值 -> verify: `node --test src/settings.test.ts`
+- [x] `settings.json` 缺少某個欄位時，用預設值補上 -> verify: `node --test src/settings.test.ts`
+- [x] 寫入設定時，不認得的欄位原樣保留 -> verify: `node --test src/settings.test.ts`
+- [x] `settings.json` 不是合法 JSON 時，丟出寫明檔案路徑的錯誤 -> verify: `node --test src/settings.test.ts`
+- [x] `settings.json` 不進 git -> verify: `git check-ignore settings.json`
+- [x] 沒設定保留期限時，任何快照都不會被刪除 -> verify: `node --test src/repo.test.ts`
+- [x] 保留 30 天時，主日早於 30 天前的快照會刪除，較新的保留 -> verify: `node --test src/repo.test.ts`
+- [x] 快照刪除後，該週的週報資料仍在，即時版仍能打開 -> verify: `node --test src/server.test.ts`
+- [x] 保留期限設成 0、90、30、7 以外的值時回 400 -> verify: `node --test src/server.test.ts`
+- [x] 幹事載入後台時，會清掉過期的快照 -> verify: `node --test src/server.test.ts`
+- [x] 後台可以選擇保留期限，旁邊有說明文字 -> verify: 截圖 `screenshots/stage-0/retention.jpg`。展示版實測：選 30 天後顯示「已更新出刊版本的保留期限」，`demo-settings.json` 寫入 30
+  ```
+  （node --test src/settings.test.ts src/repo.test.ts src/server.test.ts）
+  ok 30 - 重複標記出刊時覆蓋快照，只留最後一次
+  ok 31 - 保留 30 天時，主日早於 30 天前的快照會刪除，較新的保留
+  ok 32 - 保留期限設為 0（永不刪除）時，任何快照都不會被刪除
+  ok 70 - 標記出刊後，可以打開當時存下的週報
+  ok 71 - 出刊後團契改了跨週消息，出刊版本不變，即時版會變
+  ok 72 - 沒有出刊版本的週，打開出刊版本回 404
+  ok 73 - 快照保留期限只接受 0、90、30、7 天，設定會寫進 settings.json
+  ok 74 - 幹事載入後台時清掉過期的快照，週報資料仍在，即時版仍能打開
+  ok 75 - 沒有 settings.json 時使用預設值
+  ok 76 - settings.json 裡的值優先於預設值
+  ok 77 - settings.json 缺少某個欄位時，用預設值補上
+  ok 78 - settings.json 不是合法 JSON 時，丟出寫明檔案路徑的錯誤
+  ok 79 - 寫入設定時，不認得的欄位原樣保留
+  # pass 79
+  # fail 0
+  ```
+  `git check-ignore settings.json` 輸出 `settings.json`（exit 0）。
+  第 71、72、30、77 條在實作後才寫，第一次執行就通過；第 71 條已用反向驗證確認有效。
 
 ### 5.9 收尾
 

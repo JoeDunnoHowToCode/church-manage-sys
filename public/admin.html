@@ -20,6 +20,7 @@
   <label>週報主日 <select id="pick"></select></label>
   <button type="button" class="ghost" id="reload">重新整理</button>
   <button type="button" class="ghost" id="open">預覽列印</button>
+  <button type="button" class="ghost" id="open-printed" hidden>看已出刊版本</button>
   <button type="button" class="ghost" id="csv">匯出 CSV</button>
   <button type="button" class="ghost" id="dump">全庫備份</button>
   <button type="button" class="primary" id="generate" style="width:auto">標記已出刊</button>
@@ -35,6 +36,17 @@
   <label>節期 <input id="occasion" placeholder="留空＝恢復自動推算" size="24"></label>
   <button type="button" class="ghost" id="save-occasion">儲存節期</button>
 </div>
+<div class="row">
+  <label>出刊版本保留
+    <select id="retention">
+      <option value="0">永不刪除</option>
+      <option value="90">90 天</option>
+      <option value="30">30 天</option>
+      <option value="7">7 天</option>
+    </select>
+  </label>
+</div>
+<p class="muted">超過期限的出刊版本會在打開後台時刪除。刪掉的只有當初印出的那一份，週報資料還在，「預覽列印」照樣打得開，但內容可能已經被改過。</p>
 <p id="fill-rate"></p>
 
 <h2>尚未確認的單位</h2>
@@ -236,6 +248,8 @@ function renderStatus() {
     : '這一週還沒建立。';
   $('reopen-at').value = week ? week.deadline_at : '';
   $('occasion').value = week && week.occasion ? week.occasion : '';
+  $('open-printed').hidden = !review.hasSnapshot;
+  $('retention').value = String(review.snapshotRetentionDays);
   $('fill-rate').textContent =
     '幹事代填率　本週：' + percent(review.fillRate.week) + '　已出刊累計：' + percent(review.fillRate.toDate) +
     '　目標低於 50%，高於 80% 停損';
@@ -458,6 +472,14 @@ function on(id, handler) {
 $('pick').addEventListener('change', () => { sunday = $('pick').value; notify(''); load(); });
 on('reload', load);
 on('open', () => { window.open('/bulletin/' + sunday + '?token=' + encodeURIComponent(token), '_blank'); });
+on('open-printed', () => { window.open('/bulletin/' + sunday + '/printed?token=' + encodeURIComponent(token), '_blank'); });
+$('retention').addEventListener('change', async () => {
+  try {
+    await api('/api/admin/setting/snapshot-retention', { method: 'POST', body: JSON.stringify({ days: Number($('retention').value) }) });
+    notify('已更新出刊版本的保留期限');
+    await load();
+  } catch (err) { show(err.message); }
+});
 on('csv', () => { window.open('/export/week.csv?sunday=' + sunday + '&token=' + encodeURIComponent(token), '_blank'); });
 on('dump', () => { window.open('/export/dump.json?token=' + encodeURIComponent(token), '_blank'); });
 
