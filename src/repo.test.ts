@@ -11,6 +11,7 @@ import {
   allowedCategories,
   changedSince,
   confirmWeek,
+  deactivateUnit,
   deleteItem,
   ensureWeeks,
   fillRateForWeek,
@@ -18,6 +19,7 @@ import {
   isLocked,
   itemById,
   itemsForWeek,
+  listUnits,
   markGenerated,
   pendingUnits,
   placeholdersForWeek,
@@ -271,4 +273,13 @@ test('講章大綱已不是佔位區塊', () => {
   ensureWeeks(db, rollingWindow(parseDate('2026-07-31')));
 
   assert.equal(setPlaceholder(db, '2026-08-02', 'sermon', { text: '講章' }), '沒有這個區塊');
+});
+
+test('停用的單位不出現在單位列表，也不在催稿名單裡', () => {
+  const { db, women } = seeded();
+
+  deactivateUnit(db, women);
+
+  assert.equal(listUnits(db).some((unit) => unit.id === women), false);
+  assert.equal(pendingUnits(db, '2026-08-02').some((unit) => unit.id === women), false);
 });
