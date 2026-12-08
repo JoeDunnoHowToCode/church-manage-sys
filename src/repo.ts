@@ -117,9 +117,10 @@ export function deactivateRule(db: Db, id: number): boolean {
 export function activeRules(db: Db): Rule[] {
   return db
     .prepare(
-      `SELECT id, unit_id AS unitId, category, rrule, anchor,
-              default_time AS defaultTime, default_place AS defaultPlace
-       FROM rule WHERE active = 1 ORDER BY id`,
+      `SELECT r.id, r.unit_id AS unitId, r.category, r.rrule, r.anchor,
+              r.default_time AS defaultTime, r.default_place AS defaultPlace
+       FROM rule r JOIN unit u ON u.id = r.unit_id
+       WHERE r.active = 1 AND u.active = 1 ORDER BY r.id`,
     )
     .all() as unknown as Rule[];
 }
