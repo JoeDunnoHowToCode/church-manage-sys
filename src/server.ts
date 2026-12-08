@@ -332,12 +332,14 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const body = await readJsonBody(req);
         const lineUserId = String(body.lineUserId ?? '').trim();
         if (!lineUserId.startsWith('U')) throw new HttpError(400, 'LINE 代碼應該是 U 開頭的一串字');
+        const role = String(body.role ?? 'contributor');
+        if (!['contributor', 'secretary', 'pastor'].includes(role)) throw new HttpError(400, '角色不正確');
         const id = repo.addMember(
           db,
           lineUserId,
           String(body.displayName ?? '').trim(),
           body.unitId ? Number(body.unitId) : null,
-          (body.role as repo.Member['role']) ?? 'contributor',
+          role as repo.Member['role'],
         );
         return json(res, 201, { id });
       }
