@@ -12,5 +12,5 @@ const EXAMPLE_PATH = fileURLToPath(new URL('../settings.example.json', import.me
 export function loadSettings(path: string): Settings {
   const defaults = JSON.parse(readFileSync(EXAMPLE_PATH, 'utf8')) as Settings;
   if (!existsSync(path)) return defaults;
-  return defaults;
+  return { ...defaults, ...(JSON.parse(readFileSync(path, 'utf8')) as Partial<Settings>) };
 }
