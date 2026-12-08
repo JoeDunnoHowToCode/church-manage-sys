@@ -402,3 +402,15 @@ test('停用的成員重新綁定後可以再使用', async () => {
 
   assert.equal((await asMember('Ureturning', '/api/session', { method: 'POST' })).status, 200);
 });
+
+test('停用的單位用同一個名稱重新新增後恢復使用', async () => {
+  const created = await (await admin('/api/admin/unit', post({ name: '社青團契', category: 'fellowship' }))).json();
+  await admin('/api/admin/unit/deactivate', post({ id: created.id }));
+
+  const again = await admin('/api/admin/unit', post({ name: '社青團契', category: 'fellowship' }));
+
+  assert.equal(again.status, 201);
+  assert.equal((await again.json()).id, created.id);
+  const units = (await (await admin('/api/admin/units')).json()).units;
+  assert.equal(units.some((unit: { name: string }) => unit.name === '社青團契'), true);
+});
