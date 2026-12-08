@@ -30,8 +30,16 @@ export async function verifyIdToken(idToken: string): Promise<LineIdentity> {
 
   const payload = (await response.json()) as { sub: string; name?: string };
   const identity: LineIdentity = { userId: payload.sub, displayName: payload.name ?? null };
+  // 寫入前順手清掉過期的項目，否則快取會隨著伺服器執行時間一直長大。
+  for (const [token, entry] of verified) {
+    if (entry.expiresAt <= Date.now()) verified.delete(token);
+  }
   verified.set(idToken, { identity, expiresAt: Date.now() + CACHE_MS });
   return identity;
+}
+
+export function cachedTokenCount(): number {
+  return verified.size;
 }
 
 // 一次一則短訊。催稿內容遠低於文字訊息的長度上限。
