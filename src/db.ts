@@ -1,17 +1,44 @@
 // SQLite 連線與初始化。整個資料庫是單一檔案，複製它就是一份完整備份。
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export type Db = DatabaseSync;
 
 const SCHEMA_PATH = fileURLToPath(new URL('../db/schema.sql', import.meta.url));
+const MIGRATIONS_DIR = fileURLToPath(new URL('../db/migrations/', import.meta.url));
 
-export function openDb(path = 'bulletin.db'): Db {
+// schema.sql 是第 1 版，之後的改動一律寫成 db/migrations/NNN-說明.sql，從 002 開始編號。
+// 新庫與舊庫走同一條路：先有第 1 版，再依序升級，所以不會出現兩種結構。
+export function openDb(path = 'bulletin.db', migrationsDir = MIGRATIONS_DIR): Db {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON');
   if (!hasSchema(db)) db.exec(readFileSync(SCHEMA_PATH, 'utf8'));
+  migrate(db, migrationsDir);
   return db;
+}
+
+function migrate(db: Db, dir: string): void {
+  let version = Math.max(getUserVersion(db), 1);
+  for (const { number, file } of listMigrations(dir)) {
+    if (number <= version) continue;
+    db.exec(readFileSync(join(dir, file), 'utf8'));
+    db.exec(`PRAGMA user_version = ${number}`);
+    version = number;
+  }
+}
+
+function listMigrations(dir: string): { number: number; file: string }[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort()
+    .map((file) => ({ number: Number.parseInt(file, 10), file }));
+}
+
+function getUserVersion(db: Db): number {
+  return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 }
 
 function hasSchema(db: Db): boolean {
