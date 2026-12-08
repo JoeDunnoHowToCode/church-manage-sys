@@ -350,6 +350,13 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         return json(res, 201, { id });
       }
 
+      if (route === 'POST /api/admin/unit/deactivate') {
+        const body = await readJsonBody(req);
+        const removed = repo.deactivateUnit(db, Number(body.id), now);
+        if (removed === null) throw new HttpError(404, '找不到這個單位');
+        return json(res, 200, { id: body.id, removed });
+      }
+
       if (route === 'POST /api/admin/member/deactivate') {
         const body = await readJsonBody(req);
         if (!repo.deactivateMember(db, Number(body.id))) throw new HttpError(404, '找不到這位成員');

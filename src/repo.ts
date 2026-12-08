@@ -67,11 +67,16 @@ export function ensureWeeks(db: Db, window: Date[]): number {
   return added;
 }
 
+// 同名的單位已存在（包括停用的）就更新分類並恢復使用，讓停用後能用原名重新新增。
 export function addUnit(db: Db, name: string, category: Unit['category']): number {
-  const result = db
-    .prepare('INSERT INTO unit (name, category) VALUES (?, ?)')
-    .run(name, category);
-  return Number(result.lastInsertRowid);
+  const row = db
+    .prepare(
+      `INSERT INTO unit (name, category) VALUES (?, ?)
+       ON CONFLICT(name) DO UPDATE SET category = excluded.category, active = 1
+       RETURNING id`,
+    )
+    .get(name, category) as { id: number };
+  return row.id;
 }
 
 // 停用而不刪除：過去的週報與代填率還要查得到這個單位。它的規則一併停用並清理空白場次。
