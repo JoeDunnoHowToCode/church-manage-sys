@@ -30,7 +30,7 @@ export const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 // 某個時刻在台灣是哪一天，以該日 UTC 正午表示，跟 parseDate 的結果一致。
 // UTC 正午加 8 小時仍在同一天，所以已經是日期的值傳進來不會變。
-function taipeiDate(at: Date): Date {
+export function taipeiDate(at: Date): Date {
   return parseDate(formatDate(new Date(at.getTime() + TAIPEI_OFFSET_MS)));
 }
 

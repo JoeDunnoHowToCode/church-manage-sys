@@ -1,6 +1,6 @@
 // 資料存取。每個函式都對應一個週報流程上的動作，不做通用 ORM。
 import { type Db, bool, now } from './db.ts';
-import { TAIPEI_OFFSET_MS, deadlineFor, formatDate, isoWeek, parseDate, type IsoDate } from './week.ts';
+import { TAIPEI_OFFSET_MS, addDays, deadlineFor, formatDate, isoWeek, parseDate, taipeiDate, type IsoDate } from './week.ts';
 import { expandAll, type Rule } from './skeleton.ts';
 import { occasionFor } from './calendar.ts';
 
@@ -398,6 +398,12 @@ export function snapshotFor(db: Db, sunday: IsoDate): string | null {
     | { html: string }
     | undefined;
   return row?.html ?? null;
+}
+
+// 刪掉主日早於「台灣的今天減 N 天」的快照。只刪快照，週報資料還在，即時版照樣打得開。
+export function pruneSnapshots(db: Db, retentionDays: number, at = new Date()): number {
+  const cutoff = formatDate(addDays(taipeiDate(at), -retentionDays));
+  return Number(db.prepare('DELETE FROM bulletin_snapshot WHERE sunday < ?').run(cutoff).changes);
 }
 
 export interface Member {
