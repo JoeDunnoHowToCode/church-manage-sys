@@ -83,3 +83,20 @@ test('升級檔編號跳號時拒絕開啟', () => {
 
   assert.throws(() => openDb(':memory:', dir), /編號/);
 });
+
+test('升級到最新版時刪掉講章大綱的資料，其他佔位區塊保留，之後也不能再寫入講章大綱', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'db-')), 'sermon.db');
+  const old = openDb(file, migrationsDir({}));
+  old.exec(`INSERT INTO week (sunday, seq, deadline_at) VALUES ('2026-08-02', 31, '2026-07-31T18:00');
+            INSERT INTO placeholder (sunday, block, text) VALUES ('2026-08-02', 'sermon', '講章');
+            INSERT INTO placeholder (sunday, block, text) VALUES ('2026-08-02', 'finance', '奉獻');`);
+  old.close();
+
+  const db = openDb(file);
+
+  const blocks = (db.prepare('SELECT block FROM placeholder').all() as { block: string }[]).map((r) => r.block);
+  assert.deepEqual(blocks, ['finance']);
+  assert.throws(() =>
+    db.exec("INSERT INTO placeholder (sunday, block, text) VALUES ('2026-08-02', 'sermon', '講章')"),
+  );
+});
