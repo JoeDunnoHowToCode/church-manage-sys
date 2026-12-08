@@ -329,3 +329,12 @@ test('修改不存在的週的節期回 404', async () => {
   const response = await admin('/api/admin/occasion', post({ sunday: '2099-01-04', name: '聖誕主日' }));
   assert.equal(response.status, 404);
 });
+
+test('成員角色不正確時回 400', async () => {
+  const response = await admin(
+    '/api/admin/member',
+    post({ lineUserId: 'Ubadrole', displayName: '測試', unitId: youth, role: 'superuser' }),
+  );
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, '角色不正確');
+});
