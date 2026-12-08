@@ -302,3 +302,17 @@ test('停用單位後，它的規則不再產生新場次', () => {
 
   assert.equal(syncSkeletons(db, WINDOW), 0);
 });
+
+// 2026-07-31（五）08:00 台灣時間，8/02 那一週還沒截稿。
+const BEFORE_FIRST_DEADLINE = new Date('2026-07-31T00:00:00Z');
+
+test('停用規則時，刪除未截稿週裡沒人動過的空白場次', () => {
+  const { db } = seeded();
+  syncSkeletons(db, WINDOW);
+  const rule = activeRules(db)[0];
+
+  const removed = deactivateRule(db, rule.id, BEFORE_FIRST_DEADLINE);
+
+  assert.equal(removed, 13);
+  assert.equal(itemsForWeek(db, '2026-08-09').some((item) => item.ruleId === rule.id), false);
+});
