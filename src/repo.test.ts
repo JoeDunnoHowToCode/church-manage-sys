@@ -331,3 +331,13 @@ test('停用規則時，有人改過任何欄位的場次保留，已截稿的�
   assert.ok(itemById(db, edited.id));
   assert.equal(itemsForWeek(db, '2026-08-02').some((item) => item.ruleId === rule.id), true);
 });
+
+test('停用單位時，它所有規則的未來空白場次一併刪除', () => {
+  const { db, youth } = seeded();
+  syncSkeletons(db, WINDOW);
+
+  const removed = deactivateUnit(db, youth, BEFORE_FIRST_DEADLINE);
+
+  assert.equal(removed, 13);
+  assert.equal(itemsForWeek(db, '2026-08-09').some((item) => item.unitId === youth), false);
+});
