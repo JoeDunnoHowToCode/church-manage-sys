@@ -319,3 +319,8 @@ test('確認不存在的週回 400，不是 500', async () => {
   assert.equal(response.status, 400);
   assert.equal((await response.json()).error, '找不到這一週');
 });
+
+test('標記出刊不存在的週回 404', async () => {
+  const response = await admin('/api/admin/generate', post({ sunday: '2099-01-04' }));
+  assert.equal(response.status, 404);
+});
