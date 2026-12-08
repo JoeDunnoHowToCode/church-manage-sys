@@ -1,6 +1,6 @@
 # 階段 0 計畫：不必等任何人回覆的修正
 
-狀態：**D1–D4 已全部定案（2026-12-08），等你審閱同意後才動程式碼。**
+狀態：**階段 0 已完成（2026-12-09），在 `stage-0` 分支，等你審閱。**
 建立日期：2026-12-08　｜　依據：`HANDOFF.md` 第 6 節「階段 0」，並逐項對照程式碼核實過。
 軌道：一般功能（Gate 1–3）。其中的小錯誤屬於錯誤修正，每一項都要先寫出能重現問題的測試（RED）。
 
@@ -365,8 +365,30 @@
 
 ### 5.9 收尾
 
-- [ ] README 更新：講章大綱、初次設定步驟、`/printed`、`settings.json`，以及「備份要包含資料庫和 `settings.json`」 -> verify: `grep -n "講章\|settings.json\|printed" README.md`
-- [ ] 全部測試通過 -> verify: `npm test`
+- [x] README 更新：講章大綱、初次設定步驟、`/printed`、`settings.json`，以及「備份要包含資料庫和 `settings.json`」 -> verify: `grep -n "講章\|settings.json\|printed" README.md`
+  ```
+  11:全部是單一來源、不需要協作。週報不放講章大綱。各單位的內容則幾乎都能提前數週決定。
+  30:幹事在後台改的設定（目前只有出刊版本保留期限）存在 `settings.json`，同樣不進版控；
+  40:| `SETTINGS_PATH` | `settings.json` 放在哪裡，預設是專案根目錄 | 使用預設位置 |
+  81:| `/bulletin/2026-09-20/printed?token=...` | 按「標記已出刊」當下存下的版本，之後的修改不影響它 |
+  125:完整備份是兩個檔案：`DB_PATH` 指到的資料庫，以及 `SETTINGS_PATH` 指到的 `settings.json`。
+  ```
+- [x] 全部測試通過 -> verify: `npm test`
+  ```
+  # tests 124
+  # suites 0
+  # pass 124
+  # fail 0
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  ```
+- [x] （額外驗證）用 master 的程式建立含範例資料的舊版資料庫，再用新程式開啟 -> verify: 暫存腳本 `make-old.ts` / `open-new.ts`
+  ```
+  舊庫 user_version 0 佔位區塊 [ 'sermon' ] 項目數 72
+  升級後 user_version 3 佔位區塊 [] 項目數 72 快照表 true
+  外鍵檢查 0 筆問題
+  ```
 
 ---
 
