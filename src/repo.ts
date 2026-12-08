@@ -348,15 +348,17 @@ export function addMember(
   unitId: number | null,
   role: Member['role'],
 ): number {
-  const result = db
+  // upsert 走更新路徑時 lastInsertRowid 不會變，所以用 RETURNING 取回實際那一列的 id。
+  const row = db
     .prepare(
       `INSERT INTO member (line_user_id, display_name, unit_id, role) VALUES (?, ?, ?, ?)
        ON CONFLICT(line_user_id) DO UPDATE SET display_name = excluded.display_name,
                                                unit_id = excluded.unit_id,
-                                               role = excluded.role`,
+                                               role = excluded.role
+       RETURNING id`,
     )
-    .run(lineUserId, displayName, unitId, role);
-  return Number(result.lastInsertRowid);
+    .get(lineUserId, displayName, unitId, role) as { id: number };
+  return row.id;
 }
 
 export function memberByLineId(db: Db, lineUserId: string): Member | null {
