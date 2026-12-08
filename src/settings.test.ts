@@ -14,3 +14,7 @@ function settingsPath(content?: string): string {
 test('沒有 settings.json 時使用預設值', () => {
   assert.deepEqual(loadSettings(settingsPath()), { snapshotRetentionDays: 0 });
 });
+
+test('settings.json 裡的值優先於預設值', () => {
+  assert.equal(loadSettings(settingsPath('{ "snapshotRetentionDays": 30 }')).snapshotRetentionDays, 30);
+});
