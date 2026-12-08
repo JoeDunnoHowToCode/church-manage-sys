@@ -10,7 +10,9 @@ import {
   addUnit,
   allowedCategories,
   changedSince,
+  activeRules,
   confirmWeek,
+  deactivateRule,
   deactivateUnit,
   deleteItem,
   ensureWeeks,
@@ -282,4 +284,13 @@ test('停用的單位不出現在單位列表，也不在催稿名單裡', () =>
 
   assert.equal(listUnits(db).some((unit) => unit.id === women), false);
   assert.equal(pendingUnits(db, '2026-08-02').some((unit) => unit.id === women), false);
+});
+
+test('停用的規則不再產生新場次', () => {
+  const { db } = seeded();
+  const rule = activeRules(db)[0];
+
+  deactivateRule(db, rule.id);
+
+  assert.equal(syncSkeletons(db, WINDOW), 0);
 });
