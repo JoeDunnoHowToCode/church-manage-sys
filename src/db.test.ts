@@ -65,3 +65,21 @@ test('資料庫版本比程式知道的還新時拒絕開啟', () => {
 
   assert.throws(() => openDb(file, migrationsDir({})), /版本/);
 });
+
+test('升級檔編號重複時拒絕開啟', () => {
+  const dir = migrationsDir({
+    '002-add-note.sql': 'ALTER TABLE unit ADD COLUMN note TEXT;',
+    '002-add-color.sql': 'ALTER TABLE unit ADD COLUMN color TEXT;',
+  });
+
+  assert.throws(() => openDb(':memory:', dir), /編號/);
+});
+
+test('升級檔編號跳號時拒絕開啟', () => {
+  const dir = migrationsDir({
+    '002-add-note.sql': 'ALTER TABLE unit ADD COLUMN note TEXT;',
+    '004-add-color.sql': 'ALTER TABLE unit ADD COLUMN color TEXT;',
+  });
+
+  assert.throws(() => openDb(':memory:', dir), /編號/);
+});
