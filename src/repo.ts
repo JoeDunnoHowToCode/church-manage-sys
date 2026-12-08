@@ -1,6 +1,6 @@
 // 資料存取。每個函式都對應一個週報流程上的動作，不做通用 ORM。
 import { type Db, bool, now } from './db.ts';
-import { deadlineFor, formatDate, isoWeek, parseDate, type IsoDate } from './week.ts';
+import { TAIPEI_OFFSET_MS, deadlineFor, formatDate, isoWeek, parseDate, type IsoDate } from './week.ts';
 import { expandAll, type Rule } from './skeleton.ts';
 import { occasionFor } from './calendar.ts';
 
@@ -396,8 +396,7 @@ export function weekSeq(db: Db, sunday: IsoDate): number {
   return weekRow(db, sunday)?.seq ?? isoWeek(parseDate(sunday));
 }
 
-// 截稿時間以台灣時間比較。主機可能設在任何時區，所以不依賴系統時區；台灣沒有日光節約。
-const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+// 截稿時間以台灣時間比較。主機可能設在任何時區，所以不依賴系統時區。
 
 export function taipeiNow(at = new Date()): string {
   return new Date(at.getTime() + TAIPEI_OFFSET_MS).toISOString().slice(0, 16);

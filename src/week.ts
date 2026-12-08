@@ -25,8 +25,18 @@ export function bulletinSunday(date: Date): Date {
   return addDays(date, -date.getUTCDay());
 }
 
-// 正在編製中的週報主日：今天是主日就是今天，否則是下一個主日。
-export function currentSunday(today: Date): Date {
+// 台灣沒有日光節約，固定比 UTC 快 8 小時。
+export const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+// 某個時刻在台灣是哪一天，以該日 UTC 正午表示，跟 parseDate 的結果一致。
+// UTC 正午加 8 小時仍在同一天，所以已經是日期的值傳進來不會變。
+function taipeiDate(at: Date): Date {
+  return parseDate(formatDate(new Date(at.getTime() + TAIPEI_OFFSET_MS)));
+}
+
+// 正在編製中的週報主日：台灣的今天是主日就是今天，否則是下一個主日。
+export function currentSunday(at: Date): Date {
+  const today = taipeiDate(at);
   const dow = today.getUTCDay();
   return dow === 0 ? today : addDays(today, 7 - dow);
 }
