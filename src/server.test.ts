@@ -433,3 +433,13 @@ test('後台列出使用中的規則，停用規則後回傳清掉的空白場�
   const after = (await (await admin('/api/admin/rules')).json()).rules;
   assert.equal(after.some((rule: { id: number }) => rule.id === created.id), false);
 });
+
+test('標記出刊後，可以打開當時存下的週報', async () => {
+  await admin('/api/admin/item', post({ unitId: church, category: 'church', startSunday: '2026-09-06', endSunday: '2026-09-06', body: '九月份長執會' }));
+
+  await admin('/api/admin/generate', post({ sunday: '2026-09-06' }));
+
+  const printed = await admin('/bulletin/2026-09-06/printed');
+  assert.equal(printed.status, 200);
+  assert.match(await printed.text(), /九月份長執會/);
+});
