@@ -57,3 +57,11 @@ test('升級檔執行失敗時整個檔案退回，版本號不變', () => {
   const columns = (db.prepare('PRAGMA table_info(unit)').all() as { name: string }[]).map((c) => c.name);
   assert.equal(columns.includes('note'), false);
 });
+
+test('資料庫版本比程式知道的還新時拒絕開啟', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'db-')), 'future.db');
+  const future = openDb(file, migrationsDir({ '002-add-note.sql': 'ALTER TABLE unit ADD COLUMN note TEXT;' }));
+  future.close();
+
+  assert.throws(() => openDb(file, migrationsDir({})), /版本/);
+});
