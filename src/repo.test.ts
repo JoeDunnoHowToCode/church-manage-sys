@@ -365,3 +365,13 @@ test('保留 30 天時，主日早於 30 天前的快照會刪除，較新的保
   assert.equal(snapshotFor(db, '2026-08-02'), null);
   assert.equal(snapshotFor(db, '2026-08-30'), '<p>8/30</p>');
 });
+
+test('保留期限設為 0（永不刪除）時，任何快照都不會被刪除', () => {
+  const { db } = seeded();
+  saveSnapshot(db, '2026-08-02', '<p>8/02</p>');
+
+  const removed = pruneSnapshots(db, 0, new Date('2030-01-01T04:00:00Z'));
+
+  assert.equal(removed, 0);
+  assert.equal(snapshotFor(db, '2026-08-02'), '<p>8/02</p>');
+});
