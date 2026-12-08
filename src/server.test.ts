@@ -3,8 +3,13 @@ process.env.ADMIN_TOKEN = 'test-admin-token';
 process.env.LIFF_ID = 'test-liff-id';
 process.env.LINE_CHANNEL_ID = 'test-channel';
 process.env.CHURCH_NAME = '範例長老教會';
+// 每次測試用全新的 settings.json，不碰開發者本機的設定。
+process.env.SETTINGS_PATH = join(mkdtempSync(join(tmpdir(), 'server-settings-')), 'settings.json');
 
 import { test, before, after } from 'node:test';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { openDb, type Db } from './db.ts';
@@ -461,4 +466,15 @@ test('出刊後團契改了跨週消息，出刊版本不變，即時版會變',
 test('沒有出刊版本的週，打開出刊版本回 404', async () => {
   const response = await admin('/bulletin/2026-10-25/printed');
   assert.equal(response.status, 404);
+});
+
+test('快照保留期限只接受 0、90、30、7 天，設定會寫進 settings.json', async () => {
+  const rejected = await admin('/api/admin/setting/snapshot-retention', post({ days: 45 }));
+  assert.equal(rejected.status, 400);
+
+  const accepted = await admin('/api/admin/setting/snapshot-retention', post({ days: 30 }));
+  assert.equal(accepted.status, 200);
+  assert.equal(JSON.parse(readFileSync(process.env.SETTINGS_PATH!, 'utf8')).snapshotRetentionDays, 30);
+
+  await admin('/api/admin/setting/snapshot-retention', post({ days: 0 }));
 });
