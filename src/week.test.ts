@@ -63,3 +63,9 @@ test('跨日光節約時期日期不漂移', () => {
   assert.equal(formatDate(addDays(beforeDst, 1)), '2026-03-09');
   assert.equal(formatDate(addDays(parseDate('2026-11-01'), -1)), '2026-10-31');
 });
+
+// 伺服器傳進來的是真實時刻，不是 UTC 正午。台灣比 UTC 快 8 小時。
+test('台灣時間週一 07:59 的編製中主日是下一個主日', () => {
+  const mondayMorningTaipei = new Date('2026-08-09T23:59:00Z'); // 台灣 8/10（一）07:59
+  assert.equal(formatDate(currentSunday(mondayMorningTaipei)), '2026-08-16');
+});
