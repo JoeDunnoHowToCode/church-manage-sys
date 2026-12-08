@@ -385,6 +385,21 @@ export function markGenerated(db: Db, sunday: IsoDate): boolean {
   return result.changes > 0;
 }
 
+// 出刊快照。排版在 render.ts，它依賴這個模組，所以由呼叫端排好再傳進來。
+export function saveSnapshot(db: Db, sunday: IsoDate, html: string): void {
+  db.prepare(
+    `INSERT INTO bulletin_snapshot (sunday, html, generated_at) VALUES (?, ?, ?)
+     ON CONFLICT(sunday) DO UPDATE SET html = excluded.html, generated_at = excluded.generated_at`,
+  ).run(sunday, html, now());
+}
+
+export function snapshotFor(db: Db, sunday: IsoDate): string | null {
+  const row = db.prepare('SELECT html FROM bulletin_snapshot WHERE sunday = ?').get(sunday) as
+    | { html: string }
+    | undefined;
+  return row?.html ?? null;
+}
+
 export interface Member {
   id: number;
   lineUserId: string;

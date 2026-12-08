@@ -459,7 +459,15 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const body = await readJsonBody(req);
         const sunday = String(body.sunday ?? formatDate(currentSunday(now)));
         if (!repo.markGenerated(db, sunday)) throw new HttpError(404, '找不到這一週');
+        repo.saveSnapshot(db, sunday, renderBulletin(db, sunday, config.churchName));
         return json(res, 200, { sunday });
+      }
+
+      const printed = /^\/bulletin\/(\d{4}-\d{2}-\d{2})\/printed$/.exec(url.pathname);
+      if (req.method === 'GET' && printed) {
+        const snapshot = repo.snapshotFor(db, printed[1]);
+        if (snapshot === null) throw new HttpError(404, '這一週沒有出刊版本');
+        return html(res, snapshot);
       }
 
       if (req.method === 'GET' && url.pathname.startsWith('/bulletin/')) {
