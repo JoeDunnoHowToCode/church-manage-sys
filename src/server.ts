@@ -265,7 +265,8 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const unitId = requireUnit(member);
         const id = Number(url.searchParams.get('id') ?? 0);
         const existing = repo.itemById(db, id);
-        if (existing && existing.unitId === unitId && repo.isLocked(db, existing.endSunday, now)) {
+        if (existing && existing.unitId !== unitId) throw new HttpError(403, '只能刪除自己團契的內容');
+        if (existing && repo.isLocked(db, existing.endSunday, now)) {
           throw new HttpError(409, '這則內容刊登的週都已經截稿，要刪請洽幹事');
         }
         if (!repo.deleteItem(db, id, unitId)) {
