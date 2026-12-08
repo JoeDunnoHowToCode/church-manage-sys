@@ -25,6 +25,7 @@ import {
   markGenerated,
   pendingUnits,
   placeholdersForWeek,
+  pruneSnapshots,
   reopenWeek,
   saveSnapshot,
   scheduleError,
@@ -351,4 +352,16 @@ test('重複標記出刊時覆蓋快照，只留最後一次', () => {
   saveSnapshot(db, '2026-08-02', '<p>第二次</p>');
 
   assert.equal(snapshotFor(db, '2026-08-02'), '<p>第二次</p>');
+});
+
+test('保留 30 天時，主日早於 30 天前的快照會刪除，較新的保留', () => {
+  const { db } = seeded();
+  saveSnapshot(db, '2026-08-02', '<p>8/02</p>');
+  saveSnapshot(db, '2026-08-30', '<p>8/30</p>');
+
+  const removed = pruneSnapshots(db, 30, new Date('2026-09-10T04:00:00Z')); // 台灣 9/10 中午
+
+  assert.equal(removed, 1);
+  assert.equal(snapshotFor(db, '2026-08-02'), null);
+  assert.equal(snapshotFor(db, '2026-08-30'), '<p>8/30</p>');
 });
