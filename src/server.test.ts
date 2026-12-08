@@ -313,3 +313,9 @@ test('台灣週一清晨開啟頁面時，編製中的主日是下一個主日',
     clock = BEFORE_DEADLINE;
   }
 });
+
+test('確認不存在的週回 400，不是 500', async () => {
+  const response = await asMember('Uyouth', '/api/confirm', post({ sunday: '2099-01-04' }));
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, '找不到這一週');
+});
