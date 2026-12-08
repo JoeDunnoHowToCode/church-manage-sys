@@ -31,6 +31,10 @@
   <label>重新開放到 <input type="datetime-local" id="reopen-at"></label>
   <button type="button" class="ghost" id="reopen">重新開放給團契修改</button>
 </div>
+<div class="row">
+  <label>節期 <input id="occasion" placeholder="留空＝恢復自動推算" size="24"></label>
+  <button type="button" class="ghost" id="save-occasion">儲存節期</button>
+</div>
 <p id="fill-rate"></p>
 
 <h2>尚未確認的單位</h2>
@@ -230,6 +234,7 @@ function renderStatus() {
     ? '截稿：' + week.deadline_at.replace('T', ' ') + '（台灣時間）　狀態：' + state
     : '這一週還沒建立。';
   $('reopen-at').value = week ? week.deadline_at : '';
+  $('occasion').value = week && week.occasion ? week.occasion : '';
   $('fill-rate').textContent =
     '幹事代填率　本週：' + percent(review.fillRate.week) + '　已出刊累計：' + percent(review.fillRate.toDate) +
     '　目標低於 50%，高於 80% 停損';
@@ -439,6 +444,12 @@ on('reopen', async () => {
   const deadlineAt = $('reopen-at').value;
   await api('/api/admin/reopen', { method: 'POST', body: JSON.stringify({ sunday, deadlineAt }) });
   notify('已重新開放到 ' + deadlineAt.replace('T', ' '));
+  await load();
+});
+
+on('save-occasion', async () => {
+  await api('/api/admin/occasion', { method: 'POST', body: JSON.stringify({ sunday, name: $('occasion').value }) });
+  notify($('occasion').value.trim() ? '已儲存節期' : '已恢復自動推算的節期');
   await load();
 });
 

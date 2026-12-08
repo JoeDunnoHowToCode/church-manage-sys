@@ -278,9 +278,19 @@
 
 ### 5.6 修改節期
 
-- [ ] 幹事設定節期後，週報顯示新的名稱 -> verify: `node --test src/server.test.ts`
-- [ ] 送出空字串時恢復推算的節期 -> verify: `node --test src/server.test.ts`
-- [ ] 後台畫面可以改節期 -> verify: 截圖 `screenshots/stage-0/occasion.png`（`npm run demo` 後操作）
+- [x] 幹事設定節期後，週報顯示新的名稱 -> verify: `node --test src/server.test.ts`
+  ```
+  ok 32 - 幹事設定節期後，週報顯示新的名稱
+  ```
+  既有行為，第一次執行就通過。
+- [x] 送出空字串時恢復推算的節期 -> verify: `node --test src/server.test.ts`
+  ```
+  ok 33 - 節期送出空白時，恢復成推算的節期
+  # pass 101
+  # fail 0
+  ```
+- [x] 後台畫面可以改節期 -> verify: 截圖 `screenshots/stage-0/occasion.jpg`（`npm run demo` 後操作）
+  截圖：`screenshots/stage-0/occasion.jpg`。展示版實測：存入「設立七十週年感恩主日」後標題跟著變；清空再存，恢復為「待降節第三主日．普世聖經紀念主日」。
 
 ### 5.7 停用
 
@@ -294,7 +304,7 @@
 - [ ] 停用端點回傳刪除的筆數 -> verify: `node --test src/server.test.ts`
 - [ ] 已截稿的週、已有人填內容的場次不受影響 -> verify: `node --test src/repo.test.ts`
 - [ ] `GET /api/admin/rules` 列出使用中的規則 -> verify: `node --test src/server.test.ts`
-- [ ] 後台三個列表都有停用按鈕 -> verify: 截圖 `screenshots/stage-0/deactivate.png`
+- [ ] 後台三個列表都有停用按鈕 -> verify: 截圖 `screenshots/stage-0/deactivate.jpg`
 
 ### 5.8 出刊快照
 
@@ -302,7 +312,7 @@
 - [ ] 出刊後團契改了跨週消息，`/printed` 仍然是原本的內容，即時版會變 -> verify: `node --test src/server.test.ts`
 - [ ] 重複標記出刊時覆蓋快照 -> verify: `node --test src/repo.test.ts`
 - [ ] 沒有快照的週，`/printed` 回 404 -> verify: `node --test src/server.test.ts`
-- [ ] 後台在已出刊的週顯示「看已出刊版本」 -> verify: 截圖 `screenshots/stage-0/printed.png`
+- [ ] 後台在已出刊的週顯示「看已出刊版本」 -> verify: 截圖 `screenshots/stage-0/printed.jpg`
 - [ ] 沒有 `settings.json` 時使用預設值 -> verify: `node --test src/settings.test.ts`
 - [ ] `settings.json` 缺少某個欄位時，用預設值補上 -> verify: `node --test src/settings.test.ts`
 - [ ] 寫入設定時，不認得的欄位原樣保留 -> verify: `node --test src/settings.test.ts`
@@ -313,7 +323,7 @@
 - [ ] 快照刪除後，該週的週報資料仍在，即時版仍能打開 -> verify: `node --test src/server.test.ts`
 - [ ] 保留期限設成 0、90、30、7 以外的值時回 400 -> verify: `node --test src/server.test.ts`
 - [ ] 幹事載入後台時，會清掉過期的快照 -> verify: `node --test src/server.test.ts`
-- [ ] 後台可以選擇保留期限，旁邊有說明文字 -> verify: 截圖 `screenshots/stage-0/retention.png`
+- [ ] 後台可以選擇保留期限，旁邊有說明文字 -> verify: 截圖 `screenshots/stage-0/retention.jpg`
 
 ### 5.9 收尾
 
