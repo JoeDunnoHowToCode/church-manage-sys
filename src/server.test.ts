@@ -443,3 +443,22 @@ test('標記出刊後，可以打開當時存下的週報', async () => {
   assert.equal(printed.status, 200);
   assert.match(await printed.text(), /九月份長執會/);
 });
+
+test('出刊後團契改了跨週消息，出刊版本不變，即時版會變', async () => {
+  const created = await (
+    await asMember('Uyouth', '/api/item', post({ category: 'fellowship', startSunday: '2026-09-13', endSunday: '2026-09-27', body: '少年團契九月退修會' }))
+  ).json();
+  await admin('/api/admin/generate', post({ sunday: '2026-09-13' }));
+
+  await asMember('Uyouth', '/api/item', post({ id: created.id, body: '少年團契十月退修會' }));
+
+  const printed = await (await admin('/bulletin/2026-09-13/printed')).text();
+  const live = await (await admin('/bulletin/2026-09-13')).text();
+  assert.match(printed, /九月退修會/);
+  assert.match(live, /十月退修會/);
+});
+
+test('沒有出刊版本的週，打開出刊版本回 404', async () => {
+  const response = await admin('/bulletin/2026-10-25/printed');
+  assert.equal(response.status, 404);
+});

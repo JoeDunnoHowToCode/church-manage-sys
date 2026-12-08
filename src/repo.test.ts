@@ -26,8 +26,10 @@ import {
   pendingUnits,
   placeholdersForWeek,
   reopenWeek,
+  saveSnapshot,
   scheduleError,
   setPlaceholder,
+  snapshotFor,
   syncSkeletons,
   taipeiNow,
   updateItem,
@@ -340,4 +342,13 @@ test('停用單位時，它所有規則的未來空白場次一併刪除', () =>
 
   assert.equal(removed, 13);
   assert.equal(itemsForWeek(db, '2026-08-09').some((item) => item.unitId === youth), false);
+});
+
+test('重複標記出刊時覆蓋快照，只留最後一次', () => {
+  const { db } = seeded();
+  saveSnapshot(db, '2026-08-02', '<p>第一次</p>');
+
+  saveSnapshot(db, '2026-08-02', '<p>第二次</p>');
+
+  assert.equal(snapshotFor(db, '2026-08-02'), '<p>第二次</p>');
 });
