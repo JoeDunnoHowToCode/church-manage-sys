@@ -25,7 +25,12 @@ export function openDb(path = 'bulletin.db', migrationsDir = MIGRATIONS_DIR): Db
 // 每個升級檔包在一個交易裡，失敗就整個檔案退回，版本號也跟著退回。
 function migrate(db: Db, dir: string): void {
   let version = Math.max(getUserVersion(db), 1);
-  for (const { number, file } of listMigrations(dir)) {
+  const migrations = listMigrations(dir);
+  const latest = migrations.at(-1)?.number ?? 1;
+  if (version > latest) {
+    throw new Error(`資料庫版本 ${version} 比程式認得的版本 ${latest} 新，請改用較新的程式`);
+  }
+  for (const { number, file } of migrations) {
     if (number <= version) continue;
     db.exec('BEGIN');
     try {
