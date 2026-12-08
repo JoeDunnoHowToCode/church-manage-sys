@@ -318,12 +318,14 @@ export function changedSince(db: Db, sunday: IsoDate): Item[] {
   );
 }
 
-export function markGenerated(db: Db, sunday: IsoDate): void {
-  db.prepare('UPDATE week SET generated_at = ?, locked = ? WHERE sunday = ?').run(
+// 回傳 false 表示沒有這一週。
+export function markGenerated(db: Db, sunday: IsoDate): boolean {
+  const result = db.prepare('UPDATE week SET generated_at = ?, locked = ? WHERE sunday = ?').run(
     now(),
     bool(true),
     sunday,
   );
+  return result.changes > 0;
 }
 
 export interface Member {

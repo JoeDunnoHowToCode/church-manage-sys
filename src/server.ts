@@ -424,7 +424,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       if (route === 'POST /api/admin/generate') {
         const body = await readJsonBody(req);
         const sunday = String(body.sunday ?? formatDate(currentSunday(now)));
-        repo.markGenerated(db, sunday);
+        if (!repo.markGenerated(db, sunday)) throw new HttpError(404, '找不到這一週');
         return json(res, 200, { sunday });
       }
 
