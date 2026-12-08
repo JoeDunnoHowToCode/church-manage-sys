@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDb } from './db.ts';
+
+// 每個測試用自己的升級檔資料夾，內容寫在測試裡，一眼就看得出在測什麼。
+function migrationsDir(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'migrations-'));
+  for (const [name, sql] of Object.entries(files)) writeFileSync(join(dir, name), sql);
+  return dir;
+}
+
+function userVersion(db: ReturnType<typeof openDb>): number {
+  return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+}
+
+test('全新資料庫會跑完所有升級檔，版本號等於最新的編號', () => {
+  const dir = migrationsDir({
+    '002-add-note.sql': 'ALTER TABLE unit ADD COLUMN note TEXT;',
+    '003-add-color.sql': 'ALTER TABLE unit ADD COLUMN color TEXT;',
+  });
+
+  const db = openDb(':memory:', dir);
+
+  assert.equal(userVersion(db), 3);
+  db.prepare("INSERT INTO unit (name, category, note, color) VALUES ('青年團契', 'fellowship', '備註', '藍')").run();
+});
