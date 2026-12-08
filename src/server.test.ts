@@ -348,3 +348,9 @@ test('團契刪除別的單位的項目時，錯誤訊息是只能刪自己的',
   assert.equal((await response.json()).error, '只能刪除自己團契的內容');
   assert.ok(itemById(db, churchItem.id));
 });
+
+test('首頁導向 LIFF 入口', async () => {
+  const response = await fetch(base + '/', { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/liff');
+});
