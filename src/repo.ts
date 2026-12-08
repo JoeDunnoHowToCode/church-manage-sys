@@ -529,11 +529,12 @@ export function applyOccasions(db: Db, window: Date[]): number {
   return applied;
 }
 
-// 回傳 false 表示沒有這一週。
+// 名稱空白表示取消幹事的自訂，恢復推算的節期。回傳 false 表示沒有這一週。
 export function setOccasion(db: Db, sunday: IsoDate, name: string): boolean {
+  const occasion = name.trim() ? { name: name.trim(), source: 'local' } : occasionFor(sunday);
   const result = db
-    .prepare("UPDATE week SET occasion = ?, occasion_source = 'local' WHERE sunday = ?")
-    .run(name, sunday);
+    .prepare('UPDATE week SET occasion = ?, occasion_source = ? WHERE sunday = ?')
+    .run(occasion?.name ?? null, occasion?.source ?? null, sunday);
   return result.changes > 0;
 }
 
