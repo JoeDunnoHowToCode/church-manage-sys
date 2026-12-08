@@ -140,7 +140,7 @@
 
 ### 4.5 拿掉講章大綱
 
-- 只保留一份佔位區塊清單：`render.ts` 的 `PLACEHOLDERS`（因為它有標題）。`repo.ts` 改成從它取得區塊名稱，刪除 `PLACEHOLDER_BLOCKS`。
+- 只保留一份佔位區塊清單 `PLACEHOLDERS`（帶標題）。（實作時修正）清單放在 `repo.ts`，不放 `render.ts`：`render.ts` 已經引用 `repo.ts`，反過來會變成循環引用。
 - 清單移除 `sermon`；`sample.ts` 移除 `setPlaceholder('sermon')`；`schema.sql` 的註解與 CHECK 依 D1 處理；README 有三處提到講章大綱，一併修改。
 - 改動舊測試（2026-12-09 經你同意）：刪除 `src/sample.test.ts` 檢查「範例講題」的那一行。它檢查的是範例資料裡的講章大綱，功能拿掉後已不適用；同一條測試的其他檢查保留。
 - 依 D1 選 A 或 B 時，升級步驟會刪掉既有資料庫裡 `block = 'sermon'` 的資料列。目前只有展示用資料，但這仍然是刪除資料，你選 D1 時就一併確認。
@@ -259,10 +259,22 @@
 
 ### 5.5 講章大綱
 
-- [ ] 寫入 `sermon` 區塊時回「沒有這個區塊」 -> verify: `node --test src/repo.test.ts`
-- [ ] 印出的週報不含「講章大綱」 -> verify: `node --test src/server.test.ts`
-- [ ] 後台拿到的佔位區塊清單只有三個 -> verify: `node --test src/server.test.ts`
-- [ ] （D1 選 A 或 B）升級時刪掉既有的 `sermon` 資料列，其他區塊保留 -> verify: `node --test src/db.test.ts`
+- [x] 寫入 `sermon` 區塊時回「沒有這個區塊」 -> verify: `node --test src/repo.test.ts`
+  ```
+  ok 23 - 講章大綱已不是佔位區塊
+  ```
+- [x] 印出的週報不含「講章大綱」 -> verify: `node --test src/server.test.ts`
+- [x] 後台拿到的佔位區塊清單只有三個 -> verify: `node --test src/server.test.ts`
+  ```
+  ok 31 - 印出的週報與後台的佔位區塊都不含講章大綱
+  ```
+  在 GREEN 之後才寫，屬於固定行為的測試。
+- [x] （D1 選 A 或 B）升級時刪掉既有的 `sermon` 資料列，其他區塊保留 -> verify: `node --test src/db.test.ts`
+  ```
+  ok 7 - 升級到最新版時刪掉講章大綱的資料，其他佔位區塊保留，之後也不能再寫入講章大綱
+  # pass 7
+  # fail 0
+  ```
 
 ### 5.6 修改節期
 
@@ -316,7 +328,7 @@
 | --- | --- |
 | 截稿時間設定值移到階段 1 | 階段 1 要依類別分開截稿，現在做成單一設定值，之後還得整個重寫 |
 | 不加「補週與骨架」按鈕 | 後台每次載入都已經自動補週與骨架 |
-| 只保留 `render.ts` 的佔位清單 | 只有它帶標題，`repo.ts` 從它取區塊名稱即可 |
+| 佔位清單只留一份，放在 `repo.ts` | 帶標題的那份搬過去；放 `render.ts` 會造成循環引用 |
 | 快照重複標記時覆蓋 | 需要的是「印出去的那一份」，不需要歷史紀錄 |
 | 保留期限預設「永不刪除」 | 沒有人設定時，不應該自動刪掉任何東西 |
 | 保留期限以主日日期計算，不以出刊時間計算 | 幹事看的是「哪一週的週報」，用主日日期比較直覺 |
