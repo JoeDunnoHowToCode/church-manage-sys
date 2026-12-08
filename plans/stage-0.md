@@ -142,6 +142,7 @@
 
 - 只保留一份佔位區塊清單：`render.ts` 的 `PLACEHOLDERS`（因為它有標題）。`repo.ts` 改成從它取得區塊名稱，刪除 `PLACEHOLDER_BLOCKS`。
 - 清單移除 `sermon`；`sample.ts` 移除 `setPlaceholder('sermon')`；`schema.sql` 的註解與 CHECK 依 D1 處理；README 有三處提到講章大綱，一併修改。
+- 改動舊測試（2026-12-09 經你同意）：刪除 `src/sample.test.ts` 檢查「範例講題」的那一行。它檢查的是範例資料裡的講章大綱，功能拿掉後已不適用；同一條測試的其他檢查保留。
 - 依 D1 選 A 或 B 時，升級步驟會刪掉既有資料庫裡 `block = 'sermon'` 的資料列。目前只有展示用資料，但這仍然是刪除資料，你選 D1 時就一併確認。
 
 ### 4.6 修改節期的畫面

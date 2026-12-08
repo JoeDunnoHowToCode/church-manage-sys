@@ -26,7 +26,6 @@ test('範例週報排得出來，並示範暫停的寫法', () => {
   const html = renderBulletin(seeded(), SUNDAY, '範例長老教會');
   assert.match(html, /課程暫停/);
   assert.match(html, /停車場標線/);
-  assert.match(html, /範例講題/);
 });
 
 test('範例資料有已確認與未確認的單位，代填率算得出來', () => {
