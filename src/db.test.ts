@@ -43,3 +43,17 @@ test('已有資料表但版本號為 0 的舊資料庫視為第 1 版，從 002 
     { name: '青年團契', note: null },
   );
 });
+
+test('升級檔執行失敗時整個檔案退回，版本號不變', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'db-')), 'broken.db');
+  const broken = migrationsDir({
+    '002-half-done.sql': 'ALTER TABLE unit ADD COLUMN note TEXT; INSERT INTO no_such_table VALUES (1);',
+  });
+
+  assert.throws(() => openDb(file, broken));
+
+  const db = openDb(file, migrationsDir({}));
+  assert.equal(userVersion(db), 1);
+  const columns = (db.prepare('PRAGMA table_info(unit)').all() as { name: string }[]).map((c) => c.name);
+  assert.equal(columns.includes('note'), false);
+});
