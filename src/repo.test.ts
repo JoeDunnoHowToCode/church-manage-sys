@@ -5,6 +5,7 @@ import { parseDate, rollingWindow } from './week.ts';
 import {
   ADMIN,
   addItem,
+  addMember,
   addRule,
   addUnit,
   allowedCategories,
@@ -252,4 +253,15 @@ test('教會層級的內容不算進代填率，也不在每週確認名單', ()
   );
   assert.deepEqual(fillRateForWeek(db, '2026-08-02'), { admin: 0, member: 0, rate: null });
   assert.equal(pendingUnits(db, '2026-08-02').some((unit) => unit.name === '教會'), false);
+});
+
+test('更新既有成員時回傳的是那位成員的 id', () => {
+  const db = openDb(':memory:');
+  const youth = addUnit(db, '少年團契', 'fellowship');
+  const first = addMember(db, 'Ufirst', '第一位', youth, 'contributor');
+  addMember(db, 'Usecond', '第二位', youth, 'contributor');
+
+  const updated = addMember(db, 'Ufirst', '第一位改名', youth, 'secretary');
+
+  assert.equal(updated, first);
 });
