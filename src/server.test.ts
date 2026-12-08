@@ -303,3 +303,13 @@ test('LIFF 頁面與樣式表能正常送出', async () => {
   assert.equal(css.status, 200);
   assert.match(css.headers.get('content-type') ?? '', /text\/css/);
 });
+
+test('台灣週一清晨開啟頁面時，編製中的主日是下一個主日', async () => {
+  clock = new Date('2026-08-02T23:59:00Z'); // 台灣 8/03（一）07:59
+  try {
+    const session = await (await asMember('Uyouth', '/api/session', { method: 'POST' })).json();
+    assert.equal(session.currentSunday, '2026-08-09');
+  } finally {
+    clock = BEFORE_DEADLINE;
+  }
+});

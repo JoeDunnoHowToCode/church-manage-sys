@@ -69,3 +69,8 @@ test('台灣時間週一 07:59 的編製中主日是下一個主日', () => {
   const mondayMorningTaipei = new Date('2026-08-09T23:59:00Z'); // 台灣 8/10（一）07:59
   assert.equal(formatDate(currentSunday(mondayMorningTaipei)), '2026-08-16');
 });
+
+test('台灣時間週日 00:30 的編製中主日是當天', () => {
+  const sundayAfterMidnightTaipei = new Date('2026-08-08T16:30:00Z'); // 台灣 8/09（日）00:30
+  assert.equal(formatDate(currentSunday(sundayAfterMidnightTaipei)), '2026-08-09');
+});
