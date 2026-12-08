@@ -316,3 +316,18 @@ test('停用規則時，刪除未截稿週裡沒人動過的空白場次', () =>
   assert.equal(removed, 13);
   assert.equal(itemsForWeek(db, '2026-08-09').some((item) => item.ruleId === rule.id), false);
 });
+
+test('停用規則時，有人改過任何欄位的場次保留，已截稿的週也不動', () => {
+  const { db } = seeded();
+  syncSkeletons(db, WINDOW);
+  const rule = activeRules(db)[0];
+  const edited = itemsForWeek(db, '2026-08-16').find((item) => item.ruleId === rule.id)!;
+  updateItem(db, edited.id, { place: '副堂' }, ADMIN);
+  markGenerated(db, '2026-08-02');
+
+  const removed = deactivateRule(db, rule.id, BEFORE_FIRST_DEADLINE);
+
+  assert.equal(removed, 11);
+  assert.ok(itemById(db, edited.id));
+  assert.equal(itemsForWeek(db, '2026-08-02').some((item) => item.ruleId === rule.id), true);
+});
