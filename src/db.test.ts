@@ -27,3 +27,19 @@ test('全新資料庫會跑完所有升級檔，版本號等於最新的編號',
   assert.equal(userVersion(db), 3);
   db.prepare("INSERT INTO unit (name, category, note, color) VALUES ('青年團契', 'fellowship', '備註', '藍')").run();
 });
+
+test('已有資料表但版本號為 0 的舊資料庫視為第 1 版，從 002 開始升級且資料保留', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'db-')), 'old.db');
+  const old = openDb(file, migrationsDir({}));
+  old.prepare("INSERT INTO unit (name, category) VALUES ('青年團契', 'fellowship')").run();
+  old.exec('PRAGMA user_version = 0');
+  old.close();
+
+  const db = openDb(file, migrationsDir({ '002-add-note.sql': 'ALTER TABLE unit ADD COLUMN note TEXT;' }));
+
+  assert.equal(userVersion(db), 2);
+  assert.deepEqual(
+    { ...(db.prepare('SELECT name, note FROM unit').get() as object) },
+    { name: '青年團契', note: null },
+  );
+});
