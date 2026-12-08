@@ -468,7 +468,12 @@ export function fillRateToDate(db: Db): FillRate {
   return toFillRate(rows);
 }
 
-export const PLACEHOLDER_BLOCKS = ['liturgy', 'roster', 'finance', 'sermon'];
+// 不進系統的區塊，照原週報的順序留位。幹事貼圖或貼文字。週報不放講章大綱（Haw 10/22）。
+export const PLACEHOLDERS: { block: string; title: string }[] = [
+  { block: 'liturgy', title: '主日禮拜程序' },
+  { block: 'roster', title: '聖工分擔' },
+  { block: 'finance', title: '會務報告與奉獻報告' },
+];
 
 // 只接受常見圖片格式的 data URL，避免把任意內容嵌進週報。
 const IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
@@ -485,7 +490,7 @@ export function setPlaceholder(
   block: string,
   content: { text?: string | null; image?: string | null },
 ): string | null {
-  if (!PLACEHOLDER_BLOCKS.includes(block)) return '沒有這個區塊';
+  if (!PLACEHOLDERS.some((placeholder) => placeholder.block === block)) return '沒有這個區塊';
   if (!weekRow(db, sunday)) return '找不到這一週';
   const image = content.image ?? null;
   if (image !== null && !IMAGE_DATA_URL.test(image)) return '圖片格式不支援，請用 PNG、JPEG 或 WebP';

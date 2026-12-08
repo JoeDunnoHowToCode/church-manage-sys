@@ -9,7 +9,7 @@ import { verifyIdToken, type LineIdentity } from './line.ts';
 import * as repo from './repo.ts';
 import { bulletinSunday, currentSunday, formatDate, parseDate, rollingWindow, type IsoDate } from './week.ts';
 import { dumpJson, weekCsv } from './export.ts';
-import { PLACEHOLDERS, SECTIONS, renderBulletin } from './render.ts';
+import { SECTIONS, renderBulletin } from './render.ts';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 
@@ -316,7 +316,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           placeholders: repo.placeholdersForWeek(db, sunday),
           fillRate: { week: repo.fillRateForWeek(db, sunday), toDate: repo.fillRateToDate(db) },
           sections: SECTIONS,
-          placeholderBlocks: PLACEHOLDERS,
+          placeholderBlocks: repo.PLACEHOLDERS,
           weeks: window.map(formatDate),
         });
       }
