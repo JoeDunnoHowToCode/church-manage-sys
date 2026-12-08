@@ -12,5 +12,14 @@ const EXAMPLE_PATH = fileURLToPath(new URL('../settings.example.json', import.me
 export function loadSettings(path: string): Settings {
   const defaults = JSON.parse(readFileSync(EXAMPLE_PATH, 'utf8')) as Settings;
   if (!existsSync(path)) return defaults;
-  return { ...defaults, ...(JSON.parse(readFileSync(path, 'utf8')) as Partial<Settings>) };
+  return { ...defaults, ...readJson(path) };
+}
+
+// 壞掉就停下來，不偷偷改用預設值：保留期限牽涉刪除，用錯值可能刪掉不該刪的東西。
+function readJson(path: string): Record<string, unknown> {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new Error(`${path} 不是合法的 JSON，請修正或刪除後重新啟動`, { cause: error });
+  }
 }
