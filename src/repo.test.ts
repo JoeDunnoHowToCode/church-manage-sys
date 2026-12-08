@@ -265,3 +265,10 @@ test('更新既有成員時回傳的是那位成員的 id', () => {
 
   assert.equal(updated, first);
 });
+
+test('講章大綱已不是佔位區塊', () => {
+  const db = openDb(':memory:');
+  ensureWeeks(db, rollingWindow(parseDate('2026-07-31')));
+
+  assert.equal(setPlaceholder(db, '2026-08-02', 'sermon', { text: '講章' }), '沒有這個區塊');
+});
