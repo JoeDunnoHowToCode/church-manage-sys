@@ -414,3 +414,22 @@ test('停用的單位用同一個名稱重新新增後恢復使用', async () =>
   const units = (await (await admin('/api/admin/units')).json()).units;
   assert.equal(units.some((unit: { name: string }) => unit.name === '社青團契'), true);
 });
+
+test('後台列出使用中的規則，停用規則後回傳清掉的空白場次筆數', async () => {
+  const unit = await (await admin('/api/admin/unit', post({ name: '長青團契', category: 'fellowship' }))).json();
+  const created = await (
+    await admin('/api/admin/rule', post({ unitId: unit.id, rrule: 'FREQ=WEEKLY;BYDAY=WE', anchor: '2026-08-05', defaultTime: '09:30' }))
+  ).json();
+
+  const listResponse = await admin('/api/admin/rules');
+  assert.equal(listResponse.status, 200);
+  const listed = (await listResponse.json()).rules;
+  assert.equal(listed.some((rule: { id: number }) => rule.id === created.id), true);
+
+  const response = await admin('/api/admin/rule/deactivate', post({ id: created.id }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).removed, created.skeletonsAdded);
+
+  const after = (await (await admin('/api/admin/rules')).json()).rules;
+  assert.equal(after.some((rule: { id: number }) => rule.id === created.id), false);
+});
