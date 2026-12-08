@@ -109,7 +109,8 @@
 - 新建的資料庫也是先跑 `schema.sql`，再依序跑完所有升級檔。這樣只有一條路徑，不會出現「新庫」和「舊庫」兩種結構。
 - 已經有資料表、但 `user_version = 0` 的資料庫視為第 1 版。
 - 每個檔案包在一個交易（transaction）裡：失敗就整個檔案退回，版本號不變。
-- SQLite 不能修改 CHECK 條件，所以要改 CHECK 時，用「建新表 → 搬資料 → 刪舊表 → 改名」的做法。`PRAGMA foreign_keys` 在交易裡改了不會生效，所以由執行程式在交易開始前關閉、結束後重新開啟，再用 `PRAGMA foreign_key_check` 確認資料仍然一致。
+- SQLite 不能修改 CHECK 條件，所以要改 CHECK 時，用「建新表 → 搬資料 → 刪舊表 → 改名」的做法。
+- （實作時修正）原本打算在升級時暫時關閉 `foreign_keys`。但階段 0 唯一要重建的 `placeholder` 表，沒有其他表參照它，直接刪除重建不會違反外鍵，所以不做這段。等真的需要重建被參照的表時再加。
 - 第一個升級檔：`002-remove-sermon.sql`。
 - 邊界情況：
   - 升級到一半失敗
@@ -195,12 +196,23 @@
 
 ### 5.1 升級機制（D1-B）
 
-- [ ] 升級檔的編號重複或跳號時拒絕開啟 -> verify: `node --test src/db.test.ts`
+- [x] 升級檔的編號重複或跳號時拒絕開啟 -> verify: `node --test src/db.test.ts`
 
-- [ ] 全新資料庫會跑到最新版本，`user_version` 等於最新版號 -> verify: `node --test src/db.test.ts`
-- [ ] 有資料表但 `user_version = 0` 的資料庫視為第 1 版，從第 2 版開始升級，既有資料保留 -> verify: `node --test src/db.test.ts`
-- [ ] 某一步升級失敗時整步退回，版本號不變 -> verify: `node --test src/db.test.ts`
-- [ ] 資料庫版本比程式知道的還新時，拒絕開啟並顯示錯誤訊息 -> verify: `node --test src/db.test.ts`
+- [x] 全新資料庫會跑到最新版本，`user_version` 等於最新版號 -> verify: `node --test src/db.test.ts`
+- [x] 有資料表但 `user_version = 0` 的資料庫視為第 1 版，從第 2 版開始升級，既有資料保留 -> verify: `node --test src/db.test.ts`
+- [x] 某一步升級失敗時整步退回，版本號不變 -> verify: `node --test src/db.test.ts`
+- [x] 資料庫版本比程式知道的還新時，拒絕開啟並顯示錯誤訊息 -> verify: `node --test src/db.test.ts`
+  ```
+  ok 1 - 全新資料庫會跑完所有升級檔，版本號等於最新的編號
+  ok 2 - 已有資料表但版本號為 0 的舊資料庫視為第 1 版，從 002 開始升級且資料保留
+  ok 3 - 升級檔執行失敗時整個檔案退回，版本號不變
+  ok 4 - 資料庫版本比程式知道的還新時拒絕開啟
+  ok 5 - 升級檔編號重複時拒絕開啟
+  ok 6 - 升級檔編號跳號時拒絕開啟
+  # pass 6
+  # fail 0
+  ```
+  第 2 條第一次執行就通過（前一個 GREEN 已涵蓋），commit 訊息有註明。
 
 ### 5.2 時區
 
