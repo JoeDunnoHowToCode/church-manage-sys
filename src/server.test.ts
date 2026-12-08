@@ -478,3 +478,18 @@ test('快照保留期限只接受 0、90、30、7 天，設定會寫進 settings
 
   await admin('/api/admin/setting/snapshot-retention', post({ days: 0 }));
 });
+
+test('幹事載入後台時清掉過期的快照，週報資料仍在，即時版仍能打開', async () => {
+  await admin('/api/admin/generate', post({ sunday: '2026-09-06' }));
+  await admin('/api/admin/setting/snapshot-retention', post({ days: 30 }));
+  try {
+    await withClock(new Date('2026-12-01T04:00:00Z'), () => admin('/api/admin/review'));
+
+    assert.equal((await admin('/bulletin/2026-09-06/printed')).status, 404);
+    const live = await admin('/bulletin/2026-09-06');
+    assert.equal(live.status, 200);
+    assert.match(await live.text(), /九月份長執會/);
+  } finally {
+    await admin('/api/admin/setting/snapshot-retention', post({ days: 0 }));
+  }
+});
