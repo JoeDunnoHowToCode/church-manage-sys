@@ -45,12 +45,17 @@ function migrate(db: Db, dir: string): void {
   }
 }
 
+// 編號必須從 002 起連續不重複。重複或跳號多半是合併分支時撞號，照順序跑會套錯結構。
 function listMigrations(dir: string): { number: number; file: string }[] {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir)
+  const migrations = readdirSync(dir)
     .filter((file) => file.endsWith('.sql'))
     .sort()
     .map((file) => ({ number: Number.parseInt(file, 10), file }));
+  migrations.forEach(({ number, file }, index) => {
+    if (number !== index + 2) throw new Error(`升級檔編號應為 ${index + 2}，卻是 ${file}`);
+  });
+  return migrations;
 }
 
 function getUserVersion(db: Db): number {
