@@ -279,6 +279,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const unitId = requireUnit(member);
         const body = await readJsonBody(req);
         const sunday = String(body.sunday ?? formatDate(currentSunday(now)));
+        if (!repo.weekRow(db, sunday)) throw new HttpError(400, '找不到這一週');
         repo.confirmWeek(db, sunday, unitId, member.id);
         return json(res, 200, { sunday, unitId });
       }
