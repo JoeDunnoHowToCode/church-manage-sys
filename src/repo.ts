@@ -109,9 +109,31 @@ export function addRule(db: Db, rule: Omit<Rule, 'id'>): number {
   return Number(result.lastInsertRowid);
 }
 
-// 回傳 false 表示沒有這條規則。
-export function deactivateRule(db: Db, id: number): boolean {
-  return db.prepare('UPDATE rule SET active = 0 WHERE id = ?').run(id).changes > 0;
+// 停用規則，並刪掉它已經產生、但還沒截稿也從沒有人動過的空白場次（D4-A），
+// 否則那些場次會照樣印在週報上。只要團契或幹事改過任何欄位就保留。
+// 回傳刪除的筆數；沒有這條規則時回傳 null。
+export function deactivateRule(db: Db, id: number, at = new Date()): number | null {
+  db.exec('BEGIN');
+  try {
+    if (db.prepare('UPDATE rule SET active = 0 WHERE id = ?').run(id).changes === 0) {
+      db.exec('ROLLBACK');
+      return null;
+    }
+    const untouched = db
+      .prepare("SELECT id, start_sunday AS sunday FROM item WHERE rule_id = ? AND updated_via = 'system'")
+      .all(id) as { id: number; sunday: IsoDate }[];
+    const remove = db.prepare('DELETE FROM item WHERE id = ?');
+    let removed = 0;
+    for (const item of untouched) {
+      if (isLocked(db, item.sunday, at)) continue;
+      removed += remove.run(item.id).changes;
+    }
+    db.exec('COMMIT');
+    return removed;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 export function activeRules(db: Db): Rule[] {
