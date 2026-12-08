@@ -74,9 +74,32 @@ export function addUnit(db: Db, name: string, category: Unit['category']): numbe
   return Number(result.lastInsertRowid);
 }
 
-// 停用而不刪除：過去的週報與代填率還要查得到這個單位。回傳 false 表示沒有這個單位。
-export function deactivateUnit(db: Db, id: number): boolean {
-  return db.prepare('UPDATE unit SET active = 0 WHERE id = ?').run(id).changes > 0;
+// 停用而不刪除：過去的週報與代填率還要查得到這個單位。它的規則一併停用並清理空白場次。
+// 回傳刪除的場次筆數；沒有這個單位時回傳 null。
+export function deactivateUnit(db: Db, id: number, at = new Date()): number | null {
+  return inTransaction(db, () => {
+    if (db.prepare('UPDATE unit SET active = 0 WHERE id = ?').run(id).changes === 0) return null;
+    const rules = db.prepare('SELECT id FROM rule WHERE unit_id = ? AND active = 1').all(id) as { id: number }[];
+    let removed = 0;
+    for (const rule of rules) {
+      db.prepare('UPDATE rule SET active = 0 WHERE id = ?').run(rule.id);
+      removed += removeUntouchedSkeletons(db, rule.id, at);
+    }
+    return removed;
+  });
+}
+
+// 沒有這筆資料時 fn 回傳 null，交易照樣退回，不留下任何改動。
+function inTransaction<T>(db: Db, fn: () => T | null): T | null {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec(result === null ? 'ROLLBACK' : 'COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 export function listUnits(db: Db): Unit[] {
@@ -110,30 +133,26 @@ export function addRule(db: Db, rule: Omit<Rule, 'id'>): number {
 }
 
 // 停用規則，並刪掉它已經產生、但還沒截稿也從沒有人動過的空白場次（D4-A），
-// 否則那些場次會照樣印在週報上。只要團契或幹事改過任何欄位就保留。
-// 回傳刪除的筆數；沒有這條規則時回傳 null。
+// 否則那些場次會照樣印在週報上。回傳刪除的筆數；沒有這條規則時回傳 null。
 export function deactivateRule(db: Db, id: number, at = new Date()): number | null {
-  db.exec('BEGIN');
-  try {
-    if (db.prepare('UPDATE rule SET active = 0 WHERE id = ?').run(id).changes === 0) {
-      db.exec('ROLLBACK');
-      return null;
-    }
-    const untouched = db
-      .prepare("SELECT id, start_sunday AS sunday FROM item WHERE rule_id = ? AND updated_via = 'system'")
-      .all(id) as { id: number; sunday: IsoDate }[];
-    const remove = db.prepare('DELETE FROM item WHERE id = ?');
-    let removed = 0;
-    for (const item of untouched) {
-      if (isLocked(db, item.sunday, at)) continue;
-      removed += remove.run(item.id).changes;
-    }
-    db.exec('COMMIT');
-    return removed;
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
+  return inTransaction(db, () => {
+    if (db.prepare('UPDATE rule SET active = 0 WHERE id = ?').run(id).changes === 0) return null;
+    return removeUntouchedSkeletons(db, id, at);
+  });
+}
+
+// updated_via 仍是 system 代表團契與幹事都沒改過任何欄位；改過的一律保留。
+function removeUntouchedSkeletons(db: Db, ruleId: number, at: Date): number {
+  const untouched = db
+    .prepare("SELECT id, start_sunday AS sunday FROM item WHERE rule_id = ? AND updated_via = 'system'")
+    .all(ruleId) as { id: number; sunday: IsoDate }[];
+  const remove = db.prepare('DELETE FROM item WHERE id = ?');
+  let removed = 0;
+  for (const item of untouched) {
+    if (isLocked(db, item.sunday, at)) continue;
+    removed += remove.run(item.id).changes;
   }
+  return removed;
 }
 
 export function activeRules(db: Db): Rule[] {
