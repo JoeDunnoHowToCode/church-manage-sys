@@ -378,6 +378,17 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         return json(res, 201, { id, skeletonsAdded: repo.syncSkeletons(db, rollingWindow(now)) });
       }
 
+      if (route === 'GET /api/admin/rules') {
+        return json(res, 200, { rules: repo.activeRules(db) });
+      }
+
+      if (route === 'POST /api/admin/rule/deactivate') {
+        const body = await readJsonBody(req);
+        const removed = repo.deactivateRule(db, Number(body.id), now);
+        if (removed === null) throw new HttpError(404, '找不到這條規則');
+        return json(res, 200, { id: body.id, removed });
+      }
+
       if (route === 'POST /api/admin/sync') {
         const window = rollingWindow(now);
         return json(res, 200, {
