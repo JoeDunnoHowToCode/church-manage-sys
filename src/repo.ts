@@ -109,6 +109,11 @@ export function addRule(db: Db, rule: Omit<Rule, 'id'>): number {
   return Number(result.lastInsertRowid);
 }
 
+// 回傳 false 表示沒有這條規則。
+export function deactivateRule(db: Db, id: number): boolean {
+  return db.prepare('UPDATE rule SET active = 0 WHERE id = ?').run(id).changes > 0;
+}
+
 export function activeRules(db: Db): Rule[] {
   return db
     .prepare(
