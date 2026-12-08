@@ -406,7 +406,8 @@ export function addMember(
       `INSERT INTO member (line_user_id, display_name, unit_id, role) VALUES (?, ?, ?, ?)
        ON CONFLICT(line_user_id) DO UPDATE SET display_name = excluded.display_name,
                                                unit_id = excluded.unit_id,
-                                               role = excluded.role
+                                               role = excluded.role,
+                                               active = 1
        RETURNING id`,
     )
     .get(lineUserId, displayName, unitId, role) as { id: number };
