@@ -14,17 +14,28 @@ const MIGRATIONS_DIR = fileURLToPath(new URL('../db/migrations/', import.meta.ur
 export function openDb(path = 'bulletin.db', migrationsDir = MIGRATIONS_DIR): Db {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON');
-  if (!hasSchema(db)) db.exec(readFileSync(SCHEMA_PATH, 'utf8'));
+  if (!hasSchema(db)) {
+    db.exec(readFileSync(SCHEMA_PATH, 'utf8'));
+    db.exec('PRAGMA user_version = 1');
+  }
   migrate(db, migrationsDir);
   return db;
 }
 
+// 每個升級檔包在一個交易裡，失敗就整個檔案退回，版本號也跟著退回。
 function migrate(db: Db, dir: string): void {
   let version = Math.max(getUserVersion(db), 1);
   for (const { number, file } of listMigrations(dir)) {
     if (number <= version) continue;
-    db.exec(readFileSync(join(dir, file), 'utf8'));
-    db.exec(`PRAGMA user_version = ${number}`);
+    db.exec('BEGIN');
+    try {
+      db.exec(readFileSync(join(dir, file), 'utf8'));
+      db.exec(`PRAGMA user_version = ${number}`);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw new Error(`升級檔 ${file} 執行失敗，已退回`, { cause: error });
+    }
     version = number;
   }
 }
