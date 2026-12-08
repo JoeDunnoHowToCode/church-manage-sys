@@ -338,3 +338,13 @@ test('成員角色不正確時回 400', async () => {
   assert.equal(response.status, 400);
   assert.equal((await response.json()).error, '角色不正確');
 });
+
+test('團契刪除別的單位的項目時，錯誤訊息是只能刪自己的', async () => {
+  const churchItem = itemsForWeek(db, '2026-08-02').find((item) => item.unitId === church)!;
+
+  const response = await asMember('Uyouth', `/api/item?id=${churchItem.id}`, { method: 'DELETE' });
+
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, '只能刪除自己團契的內容');
+  assert.ok(itemById(db, churchItem.id));
+});
