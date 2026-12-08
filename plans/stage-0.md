@@ -119,8 +119,7 @@
 
 ### 4.2 時區錯誤
 
-- 在 `src/week.ts` 新增 `taipeiToday(at: Date): Date`：先換算成台灣日期，再回傳該日 UTC 正午的 Date，跟現有的 `parseDate` 一致。
-- `server.ts` 的 `currentSunday(now)`、`rollingWindow(now)`，以及 `nudge.ts`、`demo.ts` 裡用到「今天」的地方，都改成先經過 `taipeiToday`。
+- （實作時改成更簡單的做法）直接在 `currentSunday` 裡先換算成台灣日期。UTC 正午的日期值換算後不變，所以伺服器、催稿、展示版和 `rollingWindow` 都一次修好，不必逐一修改呼叫端。
 - `repo.ts` 已經有 `taipeiNow`（字串格式），共用同一個 +8 小時常數，不要寫兩份。
 - 邊界情況：台灣週一 07:59（UTC 週日 23:59）應該是**下一個**主日；台灣週日 00:30（UTC 週六）應該是**當天**。
 
@@ -216,9 +215,17 @@
 
 ### 5.2 時區
 
-- [ ] 台灣週一 07:59 的編製中主日是下一個主日 -> verify: `node --test src/week.test.ts`
-- [ ] 台灣週日 00:30 的編製中主日是當天 -> verify: `node --test src/week.test.ts`
-- [ ] 伺服器在台灣週一凌晨回傳的 `currentSunday` 是下一個主日 -> verify: `node --test src/server.test.ts`
+- [x] 台灣週一 07:59 的編製中主日是下一個主日 -> verify: `node --test src/week.test.ts`
+- [x] 台灣週日 00:30 的編製中主日是當天 -> verify: `node --test src/week.test.ts`
+- [x] 伺服器在台灣週一凌晨回傳的 `currentSunday` 是下一個主日 -> verify: `node --test src/server.test.ts`
+  ```
+  ok 24 - 台灣週一清晨開啟頁面時，編製中的主日是下一個主日
+  ok 34 - 台灣時間週一 07:59 的編製中主日是下一個主日
+  ok 35 - 台灣時間週日 00:30 的編製中主日是當天
+  # pass 35
+  # fail 0
+  ```
+  （`node --test src/week.test.ts src/server.test.ts`）週日 00:30 那條修正前後都通過，屬於固定行為的測試。
 
 ### 5.3 小錯誤
 
