@@ -18,3 +18,12 @@ test('沒有 settings.json 時使用預設值', () => {
 test('settings.json 裡的值優先於預設值', () => {
   assert.equal(loadSettings(settingsPath('{ "snapshotRetentionDays": 30 }')).snapshotRetentionDays, 30);
 });
+
+test('settings.json 缺少某個欄位時，用預設值補上', () => {
+  assert.equal(loadSettings(settingsPath('{ "somethingElse": true }')).snapshotRetentionDays, 0);
+});
+
+test('settings.json 不是合法 JSON 時，丟出寫明檔案路徑的錯誤', () => {
+  const path = settingsPath('{ snapshotRetentionDays: 30');
+  assert.throws(() => loadSettings(path), (error: Error) => error.message.includes(path));
+});
