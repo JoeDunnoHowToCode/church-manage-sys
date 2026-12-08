@@ -74,6 +74,11 @@ export function addUnit(db: Db, name: string, category: Unit['category']): numbe
   return Number(result.lastInsertRowid);
 }
 
+// 停用而不刪除：過去的週報與代填率還要查得到這個單位。回傳 false 表示沒有這個單位。
+export function deactivateUnit(db: Db, id: number): boolean {
+  return db.prepare('UPDATE unit SET active = 0 WHERE id = ?').run(id).changes > 0;
+}
+
 export function listUnits(db: Db): Unit[] {
   return db
     .prepare('SELECT id, name, category FROM unit WHERE active = 1 ORDER BY id')
