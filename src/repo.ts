@@ -522,11 +522,12 @@ export function applyOccasions(db: Db, window: Date[]): number {
   return applied;
 }
 
-export function setOccasion(db: Db, sunday: IsoDate, name: string): void {
-  db.prepare("UPDATE week SET occasion = ?, occasion_source = 'local' WHERE sunday = ?").run(
-    name,
-    sunday,
-  );
+// 回傳 false 表示沒有這一週。
+export function setOccasion(db: Db, sunday: IsoDate, name: string): boolean {
+  const result = db
+    .prepare("UPDATE week SET occasion = ?, occasion_source = 'local' WHERE sunday = ?")
+    .run(name, sunday);
+  return result.changes > 0;
 }
 
 // 讓資料庫跟上滾動視野：補週、補節期、補骨架。三者都可以重跑，所以每次進站都呼叫。

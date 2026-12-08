@@ -417,7 +417,9 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 
       if (route === 'POST /api/admin/occasion') {
         const body = await readJsonBody(req);
-        repo.setOccasion(db, String(body.sunday), String(body.name));
+        if (!repo.setOccasion(db, String(body.sunday), String(body.name))) {
+          throw new HttpError(404, '找不到這一週');
+        }
         return json(res, 200, { sunday: body.sunday });
       }
 
