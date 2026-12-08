@@ -229,17 +229,32 @@
 
 ### 5.3 小錯誤
 
-- [ ] 確認不存在的週回 400，不是 500 -> verify: `node --test src/server.test.ts`
-- [ ] 標記出刊不存在的週回 404 -> verify: `node --test src/server.test.ts`
-- [ ] 修改不存在的週的節期回 404 -> verify: `node --test src/server.test.ts`
-- [ ] 不正確的成員角色回 400 -> verify: `node --test src/server.test.ts`
-- [ ] 更新既有成員時，回傳的是那位成員的 id -> verify: `node --test src/repo.test.ts`
-- [ ] 團契刪除別的單位的項目時，錯誤訊息是「只能刪除自己團契的內容」 -> verify: `node --test src/server.test.ts`
-- [ ] LINE 驗證快取寫入時會清掉已過期的項目 -> verify: `node --test src/line.test.ts`
+- [x] 確認不存在的週回 400，不是 500 -> verify: `node --test src/server.test.ts`
+- [x] 標記出刊不存在的週回 404 -> verify: `node --test src/server.test.ts`
+- [x] 修改不存在的週的節期回 404 -> verify: `node --test src/server.test.ts`
+- [x] 不正確的成員角色回 400 -> verify: `node --test src/server.test.ts`
+- [x] 更新既有成員時，回傳的是那位成員的 id -> verify: `node --test src/repo.test.ts`
+- [x] 團契刪除別的單位的項目時，錯誤訊息是「只能刪除自己團契的內容」 -> verify: `node --test src/server.test.ts`
+- [x] LINE 驗證快取寫入時會清掉已過期的項目 -> verify: `node --test src/line.test.ts`
+  ```
+  （node --test src/server.test.ts src/repo.test.ts src/line.test.ts）
+  ok 1 - 寫入驗證快取時，會清掉已過期的項目
+  ok 23 - 更新既有成員時回傳的是那位成員的 id
+  ok 48 - 確認不存在的週回 400，不是 500
+  ok 49 - 標記出刊不存在的週回 404
+  ok 50 - 修改不存在的週的節期回 404
+  ok 51 - 成員角色不正確時回 400
+  ok 52 - 團契刪除別的單位的項目時，錯誤訊息是只能刪自己的
+  # pass 53
+  # fail 0
+  ```
 
 ### 5.4 首頁導向
 
-- [ ] `GET /` 回 302，導向 `/liff` -> verify: `node --test src/server.test.ts`
+- [x] `GET /` 回 302，導向 `/liff` -> verify: `node --test src/server.test.ts`
+  ```
+  ok 53 - 首頁導向 LIFF 入口
+  ```
 
 ### 5.5 講章大綱
 
