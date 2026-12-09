@@ -1,0 +1,28 @@
+# 持續整合：每次推送到 master 或開 PR，都在乾淨的環境跑一次完整檢查。
+# 用到的 actions 都固定到特定 commit（供應鏈安全，和 npm ci 照 lockfile 安裝同一個道理），註解是對應的版本。
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read  # 只需要讀程式碼
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"  # 對應 package.json 的 engines
+          cache: npm
+      - name: 安裝套件（照 package-lock.json，版本寫死）
+        run: npm ci
+      - name: 測試
+        run: npm test
+      - name: 型別檢查
+        run: npm run typecheck
