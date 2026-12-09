@@ -92,3 +92,11 @@ export function check(pr: PullRequest, issue: Issue | null): string[] {
   }
   return failures;
 }
+
+/** 從 GitHub 給的 diff（patch）取出新增的行：以 + 開頭、但不是檔頭的 +++。 */
+export function addedLines(patch: string): string[] {
+  return patch
+    .split('\n')
+    .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+    .map((line) => line.slice(1));
+}
