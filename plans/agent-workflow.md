@@ -186,8 +186,14 @@
   ```
   pr-policy	pass	11s	https://github.com/JoeDunnoHowToCode/church-manage-sys/actions/runs/48332337837/job/148403933902
   ```
-- [ ] PR #2 的 `claude-review` 有貼出審查留言（要先設好 secret） -> verify: `gh pr view <PR #2> --comments`
-  - 2026-12-09：repo 還沒有任何 secret（`gh secret list` 是空的），等使用者設定後重跑
+- [x] PR #2 的 `claude-review` 有貼出審查留言（要先設好 secret） -> verify: `gh pr view <PR #2> --comments`
+  - 2026-12-09：使用者設定 secret。第 2 次重跑用到第一次貼錯的 key，在「Claude 審查」失敗；換 key 後第 3 次成功
+  ```
+  $ gh api repos/JoeDunnoHowToCode/church-manage-sys/actions/runs/48332337696 --jq '{conclusion, run_attempt}'
+  {"conclusion":"success","run_attempt":3}
+  $ gh pr view 3 --json comments -q '.comments[] | .author.login + ": " + .body' | head -1
+  github-actions: ## Claude 審查：PASS
+  ```
 - [x] 標籤已建立 -> verify: `gh label list --repo JoeDunnoHowToCode/church-manage-sys | grep -E 'needs-approval|approved|from-plan'`
   ```
   needs-approval	agent 自己發現的 issue，等使用者核准	#FBCA04
