@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, linkedIssueNumber } from './pr-policy.ts';
+import { addedLines, check, linkedIssueNumber } from './pr-policy.ts';
 
 test('從 PR 內文找出 Closes、Fixes、Resolves 連到的 issue 編號，大小寫都可以', () => {
   assert.equal(linkedIssueNumber('Closes #7'), 7);
@@ -119,4 +119,19 @@ test('R5：「## 截圖」只剩範本的 <!-- 說明 --> 註解時失敗', () =
   const failures = check({ body, changedFiles: ['public/admin.html'], addedLines: [] }, issue);
   assert.equal(failures.length, 1);
   assert.match(failures[0], /^R5：/);
+});
+
+test('全部規則都通過時回傳空清單', () => {
+  const issue = { number: 5, body: '## 需要核准的項目\n門檻 6：新增套件 x\n\n## 檢查變更\n新增 CI', labels: ['approved'] };
+  const pr = {
+    body: 'Closes #5\n\n## 截圖\n- 檔案位置：screenshots/pr-5/',
+    changedFiles: ['package-lock.json', 'db/migrations/004-x.sql', '.github/workflows/ci.yml', 'public/admin.html'],
+    addedLines: ['// @ts-expect-error 第三方型別有誤'],
+  };
+  assert.deepEqual(check(pr, issue), []);
+});
+
+test('從 diff 取出新增的行，不含開頭的 + 與 +++ 檔頭', () => {
+  const patch = '--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,2 @@\n-const a = 1;\n+const a = 2;\n const b = 3;\n++x;';
+  assert.deepEqual(addedLines(patch), ['const a = 2;', '+x;']);
 });
