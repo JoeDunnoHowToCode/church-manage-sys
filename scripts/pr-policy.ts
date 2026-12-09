@@ -49,6 +49,18 @@ function declared(body: string, title: string): boolean {
   return !EMPTY.includes(text.toLowerCase());
 }
 
+// 降低檢查標準：新增這些字樣，代表某個檢查被關掉或略過（node:test 用 skip、todo 選項或 .skip()）
+const SUPPRESSIONS = /@ts-ignore|@ts-expect-error|eslint-disable|\bskip\s*:|\.skip\(|\btodo\s*:/;
+// 改到這些檢查設定檔也算
+const CHECK_CONFIG_PATHS = ['.github/workflows/', 'tsconfig.json'];
+
+function weakensChecks(pr: PullRequest): boolean {
+  return (
+    pr.addedLines.some((line) => SUPPRESSIONS.test(line)) ||
+    pr.changedFiles.some((file) => CHECK_CONFIG_PATHS.some((path) => file.startsWith(path)))
+  );
+}
+
 /** 回傳沒通過的規則，每項是「規則代號：原因」。 */
 export function check(pr: PullRequest, issue: Issue | null): string[] {
   const failures: string[] = [];
@@ -61,6 +73,9 @@ export function check(pr: PullRequest, issue: Issue | null): string[] {
   const touched = pr.changedFiles.filter((file) => THRESHOLD_PATHS.some((path) => file.startsWith(path)));
   if (issue !== null && touched.length > 0 && !declared(issue.body, '需要核准的項目')) {
     failures.push(`R3：改到 ${touched.join(', ')}，但 issue 的「需要核准的項目」沒寫`);
+  }
+  if (issue !== null && weakensChecks(pr) && !declared(issue.body, '檢查變更')) {
+    failures.push('R4：PR 放寬或略過了檢查，但 issue 的「檢查變更」沒寫理由');
   }
   return failures;
 }
