@@ -32,3 +32,19 @@ test('R2：issue 有 approved 或 from-plan 其中之一就通過', () => {
   assert.deepEqual(check(pr, { number: 5, body: '', labels: ['approved'] }), []);
   assert.deepEqual(check(pr, { number: 5, body: '', labels: ['from-plan'] }), []);
 });
+
+test('R3：改到 db/ 或 package-lock.json，但「需要核准的項目」寫「無」或空白時失敗', () => {
+  const pr = { body: 'Closes #5', changedFiles: ['db/migrations/004-x.sql', 'package-lock.json'], addedLines: [] };
+  for (const declared of ['無', '']) {
+    const issue = { number: 5, body: `## 需要核准的項目\n${declared}\n\n## 檢查變更\n無`, labels: ['from-plan'] };
+    const failures = check(pr, issue);
+    assert.equal(failures.length, 1, `「${declared}」應該算沒寫`);
+    assert.match(failures[0], /^R3：改到 db\/migrations\/004-x\.sql, package-lock\.json/);
+  }
+});
+
+test('R3：「需要核准的項目」有寫時通過', () => {
+  const pr = { body: 'Closes #5', changedFiles: ['db/migrations/004-x.sql'], addedLines: [] };
+  const issue = { number: 5, body: '## 需要核准的項目\n門檻 1：新增欄位\n\n## 檢查變更\n無', labels: ['from-plan'] };
+  assert.deepEqual(check(pr, issue), []);
+});
