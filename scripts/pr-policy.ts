@@ -1,3 +1,12 @@
 // PR 規則檢查（不用 AI）：規則 R1–R5 見 plans/agent-workflow.md 的 3.2。
 // check() 是純函式：輸入 PR 與它連到的 issue，回傳沒通過的規則清單（空清單代表全部通過）。
 // 讀 GitHub 的部分放在檔案最後的 main()，和規則分開，規則才能用 node --test 測。
+
+// GitHub 認得的關鍵字：Closes #7、Fixes #7、Resolves #7（大小寫、單複數都可以）
+const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/i;
+
+/** 從 PR 內文找出它要關閉的 issue 編號；沒有就回傳 null。 */
+export function linkedIssueNumber(prBody: string): number | null {
+  const match = CLOSING.exec(prBody);
+  return match ? Number(match[1]) : null;
+}
