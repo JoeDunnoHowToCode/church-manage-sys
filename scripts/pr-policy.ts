@@ -10,3 +10,24 @@ export function linkedIssueNumber(prBody: string): number | null {
   const match = CLOSING.exec(prBody);
   return match ? Number(match[1]) : null;
 }
+
+export interface PullRequest {
+  body: string;
+  changedFiles: string[];
+  addedLines: string[]; // diff 裡新增的每一行（不含開頭的 +）
+}
+
+export interface Issue {
+  number: number;
+  body: string;
+  labels: string[];
+}
+
+/** 回傳沒通過的規則，每項是「規則代號：原因」。 */
+export function check(pr: PullRequest, issue: Issue | null): string[] {
+  const failures: string[] = [];
+  if (linkedIssueNumber(pr.body) === null) {
+    failures.push('R1：PR 內文沒有連到 issue（要寫 Closes #編號）');
+  }
+  return failures;
+}
