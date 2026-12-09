@@ -18,3 +18,17 @@ test('R1：PR 沒有連到 issue 時失敗', () => {
   assert.equal(failures.length, 1);
   assert.match(failures[0], /^R1：/);
 });
+
+test('R2：issue 沒有 approved 或 from-plan 標籤時失敗', () => {
+  const pr = { body: 'Closes #5', changedFiles: [], addedLines: [] };
+  const issue = { number: 5, body: '', labels: ['needs-approval'] };
+  const failures = check(pr, issue);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /^R2：issue #5/);
+});
+
+test('R2：issue 有 approved 或 from-plan 其中之一就通過', () => {
+  const pr = { body: 'Closes #5', changedFiles: [], addedLines: [] };
+  assert.deepEqual(check(pr, { number: 5, body: '', labels: ['approved'] }), []);
+  assert.deepEqual(check(pr, { number: 5, body: '', labels: ['from-plan'] }), []);
+});
