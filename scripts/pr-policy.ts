@@ -33,20 +33,24 @@ const THRESHOLD_PATHS = ['db/', 'package-lock.json'];
 // 段落裡只寫這些，當作沒寫
 const EMPTY = ['', '無', '-', 'n/a', 'none'];
 
-/** 取出 markdown 裡「## title」底下的文字，到下一個「## 」為止；沒有這段就回傳空字串。 */
+/**
+ * 取出 markdown 裡「## title」底下的文字，到下一個「## 」為止；沒有這段就回傳空字串。
+ * 範本在每段標題下留了 <!-- 說明 -->，那不是使用者寫的內容，先去掉。
+ */
 function section(body: string, title: string): string {
   const lines = body.split('\n');
   const start = lines.findIndex((line) => /^##\s/.test(line) && line.replace(/^##\s*/, '').trim() === title);
   if (start === -1) return '';
   const rest = lines.slice(start + 1);
   const end = rest.findIndex((line) => /^##\s/.test(line));
-  return (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
+  return (end === -1 ? rest : rest.slice(0, end))
+    .join('\n')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .trim();
 }
 
-// 範本在每段標題下留了 <!-- 說明 -->，不算使用者寫的內容
 function declared(body: string, title: string): boolean {
-  const text = section(body, title).replace(/<!--[\s\S]*?-->/g, '').trim();
-  return !EMPTY.includes(text.toLowerCase());
+  return !EMPTY.includes(section(body, title).toLowerCase());
 }
 
 // 降低檢查標準：新增這些字樣，代表某個檢查被關掉或略過（node:test 用 skip、todo 選項或 .skip()）
