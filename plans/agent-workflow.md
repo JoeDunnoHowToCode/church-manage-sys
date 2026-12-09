@@ -177,11 +177,28 @@
 
 ### 5.3 GitHub 上的實際結果
 
-- [ ] PR #2 的 `test` 通過 -> verify: `gh pr checks <PR #2>`
-- [ ] PR #2 的 `pr-policy` 通過 -> verify: `gh pr checks <PR #2>`
+- [x] PR #2 的 `test` 通過 -> verify: `gh pr checks <PR #2>`（實際編號是 PR #3，issue #2 先用掉了 #2）
+  ```
+  $ gh pr checks 3
+  test	pass	14s	https://github.com/JoeDunnoHowToCode/church-manage-sys/actions/runs/48332337842/job/148403943582
+  ```
+- [x] PR #2 的 `pr-policy` 通過 -> verify: `gh pr checks <PR #2>`
+  ```
+  pr-policy	pass	11s	https://github.com/JoeDunnoHowToCode/church-manage-sys/actions/runs/48332337837/job/148403933902
+  ```
 - [ ] PR #2 的 `claude-review` 有貼出審查留言（要先設好 secret） -> verify: `gh pr view <PR #2> --comments`
-- [ ] 標籤已建立 -> verify: `gh label list --repo JoeDunnoHowToCode/church-manage-sys | grep -E 'needs-approval|approved|from-plan'`
-- [ ] PR #1 連到補開的 issue -> verify: `gh pr view 1 --json body`
+  - 2026-12-09：repo 還沒有任何 secret（`gh secret list` 是空的），等使用者設定後重跑
+- [x] 標籤已建立 -> verify: `gh label list --repo JoeDunnoHowToCode/church-manage-sys | grep -E 'needs-approval|approved|from-plan'`
+  ```
+  needs-approval	agent 自己發現的 issue，等使用者核准	#FBCA04
+  approved	使用者已核准，agent 可以動工（只有使用者能加）	#0E8A16
+  from-plan	來自使用者核准過的計畫	#1D76DB
+  ```
+- [x] PR #1 連到補開的 issue -> verify: `gh pr view 1 --json body`
+  ```
+  $ gh pr view 1 --json body -q .body | head -1
+  Closes #4
+  ```
 
 ### 5.4 合併後
 
