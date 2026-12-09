@@ -498,7 +498,8 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           'Content-Type': 'text/csv; charset=utf-8',
           'Content-Disposition': `attachment; filename="bulletin-${sunday}.csv"`,
         });
-        return res.end(weekCsv(db, sunday));
+        res.end(weekCsv(db, sunday));
+        return;
       }
 
       if (route === 'GET /export/dump.json') {
@@ -506,7 +507,8 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           'Content-Type': 'application/json; charset=utf-8',
           'Content-Disposition': 'attachment; filename="bulletin-dump.json"',
         });
-        return res.end(dumpJson(db));
+        res.end(dumpJson(db));
+        return;
       }
 
       throw new HttpError(404, '找不到這個位置');

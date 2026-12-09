@@ -1,0 +1,27 @@
+# PR 規則檢查（不用 AI）：連到 issue、issue 已授權、門檻項目有宣告、放寬檢查有理由、改畫面有截圖位置。
+# 規則在 scripts/pr-policy.ts，說明在 plans/agent-workflow.md 的 3.2。
+# 使用者事後才在 issue 加 approved 的話，到 PR 的 Checks 分頁按 Re-run。
+name: pr-policy
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  pr-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"  # 直接執行 .ts 需要新版 Node
+      - name: 檢查 R1–R5（只用 Node 內建模組，不用安裝套件）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/pr-policy.ts

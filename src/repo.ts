@@ -62,7 +62,7 @@ export function ensureWeeks(db: Db, window: Date[]): number {
   let added = 0;
   for (const sunday of window) {
     const result = insert.run(formatDate(sunday), isoWeek(sunday), deadlineFor(sunday));
-    added += result.changes;
+    added += Number(result.changes);
   }
   return added;
 }
@@ -195,7 +195,7 @@ export function syncSkeletons(db: Db, window: Date[]): number {
       s.ruleId,
       stamp,
     );
-    inserted += result.changes;
+    inserted += Number(result.changes);
   }
   return inserted;
 }
@@ -610,7 +610,7 @@ export function applyOccasions(db: Db, window: Date[]): number {
     const sunday = formatDate(date);
     const occasion = occasionFor(sunday);
     if (!occasion) continue;
-    applied += update.run(occasion.name, occasion.source, sunday).changes;
+    applied += Number(update.run(occasion.name, occasion.source, sunday).changes);
   }
   return applied;
 }
