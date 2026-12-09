@@ -1,6 +1,6 @@
 # 計畫：導入 scholarship-agent 的檢查流程
 
-狀態：**草稿，等你審閱同意後才動程式碼與 GitHub 設定。**
+狀態：**使用者 2026-12-09 同意，實作中。** issue #2。
 建立日期：2026-12-09　｜　分支：`ci/agent-workflow`（從 `master` 開出）
 軌道：一般功能（Gate 1–3）。
 參考來源：`~/Develop/scholarship-agent` 的 `.github/`、`scripts/pr_policy.py`、`.githooks/`、`CLAUDE.md`、`docs/agent-workflow-plan.md`。
@@ -93,6 +93,7 @@
   - 「檢查變更」寫上 `sample.test.ts` 刪掉的那一行和原因
 - 修改 PR #1 的內文，加上 `Closes #編號`。
 - 這個 PR 合併後，PR #1 推一個新 commit，或在 Actions 按 Re-run，就會跑新的檢查。
+- 型別檢查（實作時發現）：stage-0 分支也有同類型的 6 個錯誤（比 master 多 1 個）。這個 PR 合併後，我把 `master` 合併進 `stage-0`（merge，不改寫歷史，保留紅燈 commit），再修掉剩下的錯誤，PR #1 的 `test` 才會通過。
 
 ### 3.7 不做
 
@@ -119,20 +120,60 @@
 
 ### 5.1 pr-policy 規則（`scripts/pr-policy.test.ts`）
 
-- [ ] 能從 PR 內文找出 `Closes #7`、`Fixes #7`、`Resolves #7`（大小寫都可以），找不到時回傳 null -> verify: `node --test scripts/pr-policy.test.ts`
-- [ ] R1：PR 沒有連到 issue 時失敗 -> verify: `node --test scripts/pr-policy.test.ts`
-- [ ] R2：issue 沒有 `approved` 或 `from-plan` 時失敗，有其中之一時通過 -> verify: `node --test scripts/pr-policy.test.ts`
-- [ ] R3：改到 `db/` 或 `package-lock.json`，但「需要核准的項目」寫「無」或空白時失敗；有寫時通過 -> verify: `node --test scripts/pr-policy.test.ts`
-- [ ] R4：新增 `@ts-ignore` 之類的字樣，或改到 workflow 或 `tsconfig.json`，但「檢查變更」沒寫時失敗 -> verify: `node --test scripts/pr-policy.test.ts`
-- [ ] R4：一般程式碼裡剛好出現 `skip` 這個單字，不會被誤判 -> verify: `node --test scripts/pr-policy.test.ts`
-- [ ] R5：改到 `public/` 但「## 截圖」沒寫位置時失敗；寫了路徑時通過 -> verify: `node --test scripts/pr-policy.test.ts`
-- [ ] 全部規則都通過時回傳空清單 -> verify: `node --test scripts/pr-policy.test.ts`
-- [ ] 從 diff 取出新增行時，不包含 `+++` 檔頭 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] 能從 PR 內文找出 `Closes #7`、`Fixes #7`、`Resolves #7`（大小寫都可以），找不到時回傳 null -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] R1：PR 沒有連到 issue 時失敗 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] R2：issue 沒有 `approved` 或 `from-plan` 時失敗，有其中之一時通過 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] R3：改到 `db/` 或 `package-lock.json`，但「需要核准的項目」寫「無」或空白時失敗；有寫時通過 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] R4：新增 `@ts-ignore` 之類的字樣，或改到 workflow 或 `tsconfig.json`，但「檢查變更」沒寫時失敗 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] R4：一般程式碼裡剛好出現 `skip` 這個單字，不會被誤判 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] R5：改到 `public/` 但「## 截圖」沒寫位置時失敗；寫了路徑時通過 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] 全部規則都通過時回傳空清單 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] 從 diff 取出新增行時，不包含 `+++` 檔頭 -> verify: `node --test scripts/pr-policy.test.ts`
+- [x] （實作時新增）段落裡範本留下的 `<!-- 說明 -->` 註解不算有寫：R3、R4、R5 都適用 -> verify: `node --test scripts/pr-policy.test.ts`
+  ```
+  $ node --test --test-reporter=spec scripts/pr-policy.test.ts
+  ✔ 從 PR 內文找出 Closes、Fixes、Resolves 連到的 issue 編號，大小寫都可以
+  ✔ PR 內文沒有連到 issue 時回傳 null
+  ✔ R1：PR 沒有連到 issue 時失敗
+  ✔ R2：issue 沒有 approved 或 from-plan 標籤時失敗
+  ✔ R2：issue 有 approved 或 from-plan 其中之一就通過
+  ✔ R3：改到 db/ 或 package-lock.json，但「需要核准的項目」寫「無」或空白時失敗
+  ✔ R3：「需要核准的項目」有寫時通過
+  ✔ R3：段落裡範本留下的 <!-- 說明 --> 註解不算有寫
+  ✔ R4：新增 @ts-ignore 之類略過檢查的字樣，但「檢查變更」沒寫時失敗
+  ✔ R4：改到 workflow 或 tsconfig.json，但「檢查變更」沒寫時失敗
+  ✔ R4：「檢查變更」有寫理由時通過
+  ✔ R4：一般程式碼裡剛好出現 skip、todo 這些單字，不會被誤判
+  ✔ R5：改到 public/ 但「## 截圖」沒寫位置時失敗
+  ✔ R5：「## 截圖」寫了檔案路徑或 session 時通過
+  ✔ R5：「## 截圖」只剩範本的 <!-- 說明 --> 註解時失敗
+  ✔ 全部規則都通過時回傳空清單
+  ✔ 從 diff 取出新增的行，不含開頭的 + 與 +++ 檔頭
+  ℹ tests 17
+  ℹ pass 17
+  ℹ fail 0
+  ```
+- [x] （實作時新增）`main()` 用真的 GitHub 資料跑得通 -> verify: 假事件檔＋PR #1 的檔案清單執行 `node scripts/pr-policy.ts`
+  ```
+  內文 "Closes #2\n\n說明"                         -> ::error::R5：改到畫面（public/）… exit=1
+  內文 "Closes #2\n\n## 截圖\n- 檔案位置：screenshots/stage-0/" -> pr-policy：R1–R5 全部通過 exit=0
+  內文 null                                       -> ::error::R1… ::error::R5… exit=1
+  ```
 
 ### 5.2 型別檢查
 
-- [ ] `npm run typecheck` 沒有錯誤 -> verify: `npm run typecheck`
-- [ ] 型別檢查真的有在檢查：故意寫錯一個型別時會失敗（驗證完就還原） -> verify: `npm run typecheck`
+- [x] `npm run typecheck` 沒有錯誤 -> verify: `npm run typecheck`
+  ```
+  第一次跑：5 個錯誤（3 個 TS2365 changes 是 number | bigint、2 個 TS2322 回傳型別），commit 0f920bf 修掉
+  $ npm run typecheck
+  > tsc
+  （沒有輸出，exit 0）
+  ```
+- [x] 型別檢查真的有在檢查：故意寫錯一個型別時會失敗（驗證完就還原） -> verify: `npm run typecheck`
+  ```
+  scripts/zz-typo.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.
+  故意寫錯時 exit=1；刪掉後 exit=0
+  ```
 
 ### 5.3 GitHub 上的實際結果
 
@@ -146,7 +187,12 @@
 
 - [ ] 分支保護生效：直接推送 `master` 被拒 -> verify: `git push` 的錯誤訊息
 - [ ] ruleset 必須通過的檢查是 `test`、`pr-policy`、`claude-review` -> verify: `gh api repos/JoeDunnoHowToCode/church-manage-sys/rulesets/<id>`
-- [ ] gitleaks 會擋下含金鑰的 commit：用一個假的權杖測試後還原 -> verify: `git commit` 的輸出
+- [x] gitleaks 會擋下含金鑰的 commit：用一個假的權杖測試後還原 -> verify: `git commit` 的輸出
+  ```
+  （gitleaks 已安裝，提前在本機驗證）
+  WRN leaks found: 1
+  git log --oneline -1 -> bb3de29 ci: 加入 CI…（假權杖的 commit 沒有產生）
+  ```
 
 ### 5.5 收尾
 
@@ -164,3 +210,10 @@
 | 只做型別檢查，不做 lint | 見 3.7 |
 | 照抄 scholarship-agent 的 actions SHA | 那邊已經查過、固定好版本，不必重新找 |
 | 分支保護等 PR #2 合併後才設定 | 先設定的話，所有 PR 都會卡在不存在的檢查 |
+| 用 TypeScript 7.0.2、@types/node 24 | 安裝時的最新版；@types/node 對應 engines 的 Node 24 |
+| `typecheck` 指令是 `tsc`，`noEmit` 寫在 tsconfig | 和 `tsc --noEmit` 等效，設定集中在一個地方 |
+| 型別錯誤用 `Number(result.changes)` 修 | 沒開 readBigInts 時 changes 一定是 number，明確轉換不改行為 |
+| pr-policy 去掉範本的 `<!-- -->` 註解再判斷 | scholarship-agent 原版的漏洞：範本原樣寫「無」也會通過 R3、R4、R5（已用 Python 實測確認） |
+| pr-policy 先 commit 一個只有說明的空檔 | 讓第一個紅燈是「缺少函式」，不是「找不到檔案」 |
+| CLAUDE.md 不寫 stage-0 才有的東西（migrations、settings.json） | 這個分支從 master 開出，那些還不存在；PR #1 合併後再補 |
+| 啟用本機的 `core.hooksPath` | gitleaks 已安裝，讓這個 PR 之後的 commit 都經過掃描 |
