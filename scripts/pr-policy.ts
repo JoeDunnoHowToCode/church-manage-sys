@@ -27,6 +27,26 @@ export interface Issue {
 // from-plan＝issue 來自使用者核准過的計畫
 const AUTHORIZED_LABELS = ['approved', 'from-plan'];
 
+// 門檻 1（資料庫結構）與門檻 6（新增套件）會改到的檔案：改到就要在 issue 宣告
+const THRESHOLD_PATHS = ['db/', 'package-lock.json'];
+
+// 段落裡只寫這些，當作沒寫
+const EMPTY = ['', '無', '-', 'n/a', 'none'];
+
+/** 取出 markdown 裡「## title」底下的文字，到下一個「## 」為止；沒有這段就回傳空字串。 */
+function section(body: string, title: string): string {
+  const lines = body.split('\n');
+  const start = lines.findIndex((line) => /^##\s/.test(line) && line.replace(/^##\s*/, '').trim() === title);
+  if (start === -1) return '';
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^##\s/.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
+}
+
+function declared(body: string, title: string): boolean {
+  return !EMPTY.includes(section(body, title).toLowerCase());
+}
+
 /** 回傳沒通過的規則，每項是「規則代號：原因」。 */
 export function check(pr: PullRequest, issue: Issue | null): string[] {
   const failures: string[] = [];
@@ -35,6 +55,10 @@ export function check(pr: PullRequest, issue: Issue | null): string[] {
   }
   if (issue !== null && !issue.labels.some((label) => AUTHORIZED_LABELS.includes(label))) {
     failures.push(`R2：issue #${issue.number} 沒有 approved 或 from-plan 標籤`);
+  }
+  const touched = pr.changedFiles.filter((file) => THRESHOLD_PATHS.some((path) => file.startsWith(path)));
+  if (issue !== null && touched.length > 0 && !declared(issue.body, '需要核准的項目')) {
+    failures.push(`R3：改到 ${touched.join(', ')}，但 issue 的「需要核准的項目」沒寫`);
   }
   return failures;
 }
