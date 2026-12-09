@@ -95,3 +95,20 @@ test('R4：一般程式碼裡剛好出現 skip、todo 這些單字，不會被�
   const pr = { body: 'Closes #5', changedFiles: ['src/a.ts'], addedLines: added };
   assert.deepEqual(check(pr, issue), []);
 });
+
+test('R5：改到 public/ 但「## 截圖」沒寫位置時失敗', () => {
+  const issue = { number: 5, body: '## 需要核准的項目\n無\n\n## 檢查變更\n無', labels: ['from-plan'] };
+  for (const body of ['Closes #5', 'Closes #5\n\n## 截圖\n之後補']) {
+    const failures = check({ body, changedFiles: ['public/admin.html'], addedLines: [] }, issue);
+    assert.equal(failures.length, 1, `應該抓到：${body}`);
+    assert.match(failures[0], /^R5：/);
+  }
+});
+
+test('R5：「## 截圖」寫了檔案路徑或 session 時通過', () => {
+  const issue = { number: 5, body: '## 需要核准的項目\n無\n\n## 檢查變更\n無', labels: ['from-plan'] };
+  for (const shots of ['- 檔案位置：screenshots/pr-3/', '- 在哪裡看：Claude Code 桌面 App 的 session']) {
+    const pr = { body: `Closes #5\n\n## 截圖\n${shots}`, changedFiles: ['public/admin.html'], addedLines: [] };
+    assert.deepEqual(check(pr, issue), [], `應該通過：${shots}`);
+  }
+});
