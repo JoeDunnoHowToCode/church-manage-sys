@@ -48,3 +48,11 @@ test('R3：「需要核准的項目」有寫時通過', () => {
   const issue = { number: 5, body: '## 需要核准的項目\n門檻 1：新增欄位\n\n## 檢查變更\n無', labels: ['from-plan'] };
   assert.deepEqual(check(pr, issue), []);
 });
+
+test('R3：段落裡範本留下的 <!-- 說明 --> 註解不算有寫', () => {
+  const pr = { body: 'Closes #5', changedFiles: ['package-lock.json'], addedLines: [] };
+  const body = '## 需要核准的項目\n<!-- 碰到門檻就寫在這裡；沒有寫「無」 -->\n無\n\n## 檢查變更\n<!-- 說明 -->\n無';
+  const failures = check(pr, { number: 5, body, labels: ['from-plan'] });
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /^R3：/);
+});
