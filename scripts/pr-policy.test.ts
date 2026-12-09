@@ -112,3 +112,11 @@ test('R5：「## 截圖」寫了檔案路徑或 session 時通過', () => {
     assert.deepEqual(check(pr, issue), [], `應該通過：${shots}`);
   }
 });
+
+test('R5：「## 截圖」只剩範本的 <!-- 說明 --> 註解時失敗', () => {
+  const issue = { number: 5, body: '## 需要核准的項目\n無\n\n## 檢查變更\n無', labels: ['from-plan'] };
+  const body = 'Closes #5\n\n## 截圖\n<!-- 格式：\n- 在哪裡看：Claude Code 桌面 App，session「名稱」\n- 檔案位置：screenshots/pr-編號/\n-->';
+  const failures = check({ body, changedFiles: ['public/admin.html'], addedLines: [] }, issue);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /^R5：/);
+});
