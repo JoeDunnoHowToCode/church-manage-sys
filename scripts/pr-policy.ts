@@ -61,6 +61,9 @@ function weakensChecks(pr: PullRequest): boolean {
   );
 }
 
+// 改到畫面：PR 內文要有「## 截圖」，寫清楚在哪裡看
+const UI_PATHS = ['public/'];
+
 /** 回傳沒通過的規則，每項是「規則代號：原因」。 */
 export function check(pr: PullRequest, issue: Issue | null): string[] {
   const failures: string[] = [];
@@ -76,6 +79,12 @@ export function check(pr: PullRequest, issue: Issue | null): string[] {
   }
   if (issue !== null && weakensChecks(pr) && !declared(issue.body, '檢查變更')) {
     failures.push('R4：PR 放寬或略過了檢查，但 issue 的「檢查變更」沒寫理由');
+  }
+  const uiChanged = pr.changedFiles.some((file) => UI_PATHS.some((path) => file.startsWith(path)));
+  const shots = section(pr.body, '截圖');
+  // 「寫了位置」＝提到 session 或寫了檔案路徑
+  if (uiChanged && !(shots.toLowerCase().includes('session') || shots.includes('/'))) {
+    failures.push('R5：改到畫面（public/），但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看');
   }
   return failures;
 }
