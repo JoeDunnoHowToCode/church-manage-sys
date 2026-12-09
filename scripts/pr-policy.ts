@@ -43,8 +43,10 @@ function section(body: string, title: string): string {
   return (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
 }
 
+// 範本在每段標題下留了 <!-- 說明 -->，不算使用者寫的內容
 function declared(body: string, title: string): boolean {
-  return !EMPTY.includes(section(body, title).toLowerCase());
+  const text = section(body, title).replace(/<!--[\s\S]*?-->/g, '').trim();
+  return !EMPTY.includes(text.toLowerCase());
 }
 
 /** 回傳沒通過的規則，每項是「規則代號：原因」。 */
