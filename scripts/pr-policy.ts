@@ -2,6 +2,10 @@
 // check() 是純函式：輸入 PR 與它連到的 issue，回傳沒通過的規則清單（空清單代表全部通過）。
 // 讀 GitHub 的部分放在檔案最後的 main()，和規則分開，規則才能用 node --test 測。
 
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 // GitHub 認得的關鍵字：Closes #7、Fixes #7、Resolves #7（大小寫、單複數都可以）
 const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/i;
 
@@ -99,4 +103,52 @@ export function addedLines(patch: string): string[] {
     .split('\n')
     .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
     .map((line) => line.slice(1));
+}
+
+// ---- 以下是讀 GitHub 的部分（在 GitHub Actions 裡跑），規則都在上面 ----
+
+/** 用 gh CLI 呼叫 GitHub API；GitHub Actions 的機器已經裝好 gh，用 GH_TOKEN 驗證。 */
+function gh(path: string): unknown {
+  const out = execFileSync('gh', ['api', '--paginate', '--slurp', path], { encoding: 'utf8' });
+  const pages = JSON.parse(out) as unknown[];
+  // --slurp 把每一頁包成清單；清單型的回應要攤平，單一物件就取第一頁
+  return Array.isArray(pages[0]) ? pages.flat() : pages[0];
+}
+
+interface GitHubFile {
+  filename: string;
+  patch?: string;
+}
+
+interface GitHubIssue {
+  body: string | null;
+  labels: { name: string }[];
+}
+
+function main(): number {
+  const repo = process.env.GITHUB_REPOSITORY;
+  const eventPath = process.env.GITHUB_EVENT_PATH;
+  if (!repo || !eventPath) throw new Error('要在 GitHub Actions 裡跑（缺 GITHUB_REPOSITORY 或 GITHUB_EVENT_PATH）');
+  const event = JSON.parse(readFileSync(eventPath, 'utf8')) as { pull_request: { number: number; body: string | null } };
+  const files = gh(`repos/${repo}/pulls/${event.pull_request.number}/files`) as GitHubFile[];
+  const pr: PullRequest = {
+    body: event.pull_request.body ?? '',
+    changedFiles: files.map((file) => file.filename),
+    addedLines: files.flatMap((file) => addedLines(file.patch ?? '')),
+  };
+  const number = linkedIssueNumber(pr.body);
+  let issue: Issue | null = null;
+  if (number !== null) {
+    const data = gh(`repos/${repo}/issues/${number}`) as GitHubIssue;
+    issue = { number, body: data.body ?? '', labels: data.labels.map((label) => label.name) };
+  }
+  const failures = check(pr, issue);
+  for (const failure of failures) console.log(`::error::${failure}`); // GitHub 會把 ::error:: 開頭的行標成紅色錯誤
+  if (failures.length === 0) console.log('pr-policy：R1–R5 全部通過');
+  return failures.length === 0 ? 0 : 1;
+}
+
+// 直接用 node 執行才跑 main()；測試 import 這個檔案時不跑
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = main();
 }
