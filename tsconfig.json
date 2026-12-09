@@ -1,0 +1,15 @@
+{
+  // 只做型別檢查，不輸出檔案：程式由 Node 直接執行 .ts（去掉型別後執行）
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "esnext",
+    "module": "nodenext",
+    "allowImportingTsExtensions": true, // 專案的 import 都寫 .ts 副檔名
+    "erasableSyntaxOnly": true, // 只允許 Node 能直接去掉的語法（不能用 enum、namespace 等）
+    "verbatimModuleSyntax": true, // 只引入型別時要寫 import type，Node 執行時才不會去找不存在的值
+    "strict": true,
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["src", "scripts"]
+}
