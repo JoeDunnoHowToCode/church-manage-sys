@@ -88,3 +88,10 @@ test('R4：「檢查變更」有寫理由時通過', () => {
   const pr = { body: 'Closes #5', changedFiles: ['.github/workflows/ci.yml'], addedLines: ['// @ts-ignore'] };
   assert.deepEqual(check(pr, issue), []);
 });
+
+test('R4：一般程式碼裡剛好出現 skip、todo 這些單字，不會被誤判', () => {
+  const issue = { number: 5, body: '## 需要核准的項目\n無\n\n## 檢查變更\n無', labels: ['from-plan'] };
+  const added = ['const skipped = rows.filter(isEmpty);', '// skip the header row', 'function skipWeek() {}', "const todoList = ['a'];"];
+  const pr = { body: 'Closes #5', changedFiles: ['src/a.ts'], addedLines: added };
+  assert.deepEqual(check(pr, issue), []);
+});
