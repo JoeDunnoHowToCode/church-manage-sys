@@ -23,11 +23,18 @@ export interface Issue {
   labels: string[];
 }
 
+// 有這兩個標籤之一，代表使用者授權過：approved＝使用者核准 agent 自己發現的 issue；
+// from-plan＝issue 來自使用者核准過的計畫
+const AUTHORIZED_LABELS = ['approved', 'from-plan'];
+
 /** 回傳沒通過的規則，每項是「規則代號：原因」。 */
 export function check(pr: PullRequest, issue: Issue | null): string[] {
   const failures: string[] = [];
   if (linkedIssueNumber(pr.body) === null) {
     failures.push('R1：PR 內文沒有連到 issue（要寫 Closes #編號）');
+  }
+  if (issue !== null && !issue.labels.some((label) => AUTHORIZED_LABELS.includes(label))) {
+    failures.push(`R2：issue #${issue.number} 沒有 approved 或 from-plan 標籤`);
   }
   return failures;
 }
