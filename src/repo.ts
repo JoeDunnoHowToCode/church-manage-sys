@@ -155,7 +155,7 @@ function removeUntouchedSkeletons(db: Db, ruleId: number, at: Date): number {
   let removed = 0;
   for (const item of untouched) {
     if (isLocked(db, item.sunday, at)) continue;
-    removed += remove.run(item.id).changes;
+    removed += Number(remove.run(item.id).changes);
   }
   return removed;
 }
