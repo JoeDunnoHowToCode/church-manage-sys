@@ -56,3 +56,35 @@ test('R3：段落裡範本留下的 <!-- 說明 --> 註解不算有寫', () => {
   assert.equal(failures.length, 1);
   assert.match(failures[0], /^R3：/);
 });
+
+test('R4：新增 @ts-ignore 之類略過檢查的字樣，但「檢查變更」沒寫時失敗', () => {
+  const issue = { number: 5, body: '## 需要核准的項目\n無\n\n## 檢查變更\n無', labels: ['from-plan'] };
+  const added = [
+    '// @ts-ignore',
+    '// @ts-expect-error 型別不合',
+    '/* eslint-disable */',
+    "test('x', { skip: true }, () => {});",
+    "test.skip('x', () => {});",
+    "test('x', { todo: '之後再做' });",
+  ];
+  for (const line of added) {
+    const failures = check({ body: 'Closes #5', changedFiles: ['src/a.ts'], addedLines: [line] }, issue);
+    assert.equal(failures.length, 1, `應該抓到：${line}`);
+    assert.match(failures[0], /^R4：/);
+  }
+});
+
+test('R4：改到 workflow 或 tsconfig.json，但「檢查變更」沒寫時失敗', () => {
+  const issue = { number: 5, body: '## 需要核准的項目\n無\n\n## 檢查變更\n無', labels: ['from-plan'] };
+  for (const file of ['.github/workflows/ci.yml', 'tsconfig.json']) {
+    const failures = check({ body: 'Closes #5', changedFiles: [file], addedLines: [] }, issue);
+    assert.equal(failures.length, 1, `應該抓到：${file}`);
+    assert.match(failures[0], /^R4：/);
+  }
+});
+
+test('R4：「檢查變更」有寫理由時通過', () => {
+  const issue = { number: 5, body: '## 需要核准的項目\n無\n\n## 檢查變更\n新增 CI，不放寬任何檢查', labels: ['from-plan'] };
+  const pr = { body: 'Closes #5', changedFiles: ['.github/workflows/ci.yml'], addedLines: ['// @ts-ignore'] };
+  assert.deepEqual(check(pr, issue), []);
+});
