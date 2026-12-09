@@ -1,6 +1,6 @@
 # 計畫：導入 scholarship-agent 的檢查流程
 
-狀態：**使用者 2026-12-09 同意，實作中。** issue #2。
+狀態：**完成（2026-12-10）。** issue #2，PR #3（已合併）。
 建立日期：2026-12-09　｜　分支：`ci/agent-workflow`（從 `master` 開出）
 軌道：一般功能（Gate 1–3）。
 參考來源：`~/Develop/scholarship-agent` 的 `.github/`、`scripts/pr_policy.py`、`.githooks/`、`CLAUDE.md`、`docs/agent-workflow-plan.md`。
@@ -208,8 +208,18 @@
 
 ### 5.4 合併後
 
-- [ ] 分支保護生效：直接推送 `master` 被拒 -> verify: `git push` 的錯誤訊息
-- [ ] ruleset 必須通過的檢查是 `test`、`pr-policy`、`claude-review` -> verify: `gh api repos/JoeDunnoHowToCode/church-manage-sys/rulesets/<id>`
+- [x] 分支保護生效：直接推送 `master` 被拒 -> verify: `gh api repos/JoeDunnoHowToCode/church-manage-sys/rules/branches/master`
+  - 驗證方式改了：Claude 的規則禁止推送 `master`，所以不實際推送，改查 GitHub 對 `master` 實際套用的規則（deletion＝禁止刪除、non_fast_forward＝禁止強制推送、pull_request＝只能透過 PR 合併）
+  ```
+  deletion
+  non_fast_forward
+  pull_request
+  required_status_checks test,pr-policy,claude-review
+  ```
+- [x] ruleset 必須通過的檢查是 `test`、`pr-policy`、`claude-review` -> verify: `gh api repos/JoeDunnoHowToCode/church-manage-sys/rulesets/29150909`
+  ```
+  {"checks":[{"context":"test","integration_id":15368},{"context":"pr-policy","integration_id":15368},{"context":"claude-review","integration_id":15368}],"enforcement":"active","id":29150909,"name":"master 保護（agent 工作流程）"}
+  ```
 - [x] gitleaks 會擋下含金鑰的 commit：用一個假的權杖測試後還原 -> verify: `git commit` 的輸出
   ```
   （gitleaks 已安裝，提前在本機驗證）
@@ -219,7 +229,24 @@
 
 ### 5.5 收尾
 
-- [ ] 全部測試通過 -> verify: `npm test`
+- [x] 全部測試通過 -> verify: `npm test`
+  ```
+  （master，2026-12-10）
+  # tests 96
+  # pass 96
+  # fail 0
+  # skipped 0
+  # todo 0
+  npm run typecheck -> exit 0
+  ```
+- [x] （實作時新增）`stage-0` 合併 `master` 後型別檢查通過 -> verify: `npm run typecheck && npm test`（在 `stage-0`）
+  ```
+  合併沒有衝突；剩 1 個錯誤（src/repo.ts removeUntouchedSkeletons），commit 0560022 修掉
+  typecheck exit=0
+  # tests 141
+  # pass 141
+  # fail 0
+  ```
 
 ---
 
