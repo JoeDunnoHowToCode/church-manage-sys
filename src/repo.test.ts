@@ -400,6 +400,15 @@ test('規則從週日改成週六：空白週日刪掉、產生週六場次，�
   assert.equal(result!.stranded, 1);
 });
 
+test('修改不存在的規則回傳 null，什麼都不改', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  const rule = (await activeRules(db))[0];
+
+  assert.equal(await updateRule(db, 999, { ...rule, defaultTime: '13:00' }, WINDOW, BEFORE_FIRST_DEADLINE), null);
+  assert.equal((await activeRules(db))[0].defaultTime, '12:30');
+});
+
 test('停用單位時，它所有規則的未來空白場次一併刪除', async () => {
   const { db, youth } = await seeded();
   await syncSkeletons(db, WINDOW);
