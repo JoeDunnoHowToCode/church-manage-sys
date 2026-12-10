@@ -187,43 +187,119 @@
 
 ### 5.2 升級機制改用版本表
 
-- [ ] 全新資料庫跑完所有升級檔後，`schema_version` 的版號等於最新編號 -> verify: `node --test src/db.test.ts`
-- [ ] 只有 `user_version`（例如 3）的舊資料庫，從下一號開始升級，資料保留 -> verify: `node --test src/db.test.ts`
-- [ ] 升級失敗時整個檔案退回，`schema_version` 不變 -> verify: `node --test src/db.test.ts`
-- [ ] `schema_version` 比程式知道的還新時拒絕開啟 -> verify: `node --test src/db.test.ts`
+- [x] 全新資料庫跑完所有升級檔後，`schema_version` 的版號等於最新編號 -> verify: `node --test src/db.test.ts`
+  ```
+  RED：no such table: schema_version
+  GREEN：ok 1 - 全新資料庫會跑完所有升級檔，版本號等於最新的編號
+  # pass 8
+  # fail 0
+  ```
+- [x] 只有 `user_version`（例如 3）的舊資料庫，從下一號開始升級，資料保留 -> verify: `node --test src/db.test.ts`
+  ```
+  ok 3 - 只有 user_version 的舊庫從下一號接著升級，舊的升級檔不重跑，資料保留
+  （第一次就通過；暫時把接續的版號固定成 1 時失敗：升級檔 002-add-note.sql 執行失敗，已退回）
+  ```
+- [x] 升級失敗時整個檔案退回，`schema_version` 不變 -> verify: `node --test src/db.test.ts`
+  ```
+  ok 4 - 升級檔執行失敗時整個檔案退回，版本號不變
+  ```
+- [x] `schema_version` 比程式知道的還新時拒絕開啟 -> verify: `node --test src/db.test.ts`
+  ```
+  ok 5 - 資料庫版本比程式知道的還新時拒絕開啟
+  ```
 
 ### 5.3 設定存資料庫
 
-- [ ] 沒存過設定時，讀到 `settings.example.json` 的預設值 -> verify: `node --test src/settings.test.ts`
-- [ ] 存了保留天數之後，重新開啟資料庫讀得到同一個值 -> verify: `node --test src/settings.test.ts`
-- [ ] 資料庫裡的值不合法時拋出錯誤，不改用預設值 -> verify: `node --test src/settings.test.ts`
-- [ ] 後台改保留期限的端點寫進資料庫，不再產生 `settings.json` -> verify: `node --test src/server.test.ts`
-- [ ] 全庫備份包含 `setting` 表 -> verify: `node --test src/repo.test.ts`
+- [x] 沒存過設定時，讀到 `settings.example.json` 的預設值 -> verify: `node --test src/settings.test.ts`
+  ```
+  ok 2 - 沒存過設定時，讀到 settings.example.json 的預設值
+  （第一次就通過：上一步 GREEN 已先載入預設值）
+  ```
+- [x] 存了保留天數之後，重新開啟資料庫讀得到同一個值 -> verify: `node --test src/settings.test.ts`
+  ```
+  RED：The "newPath" argument must be of type string ... Received an instance of Sqlite3Client
+  GREEN：ok 1 - 存了保留天數之後，重新開啟資料庫讀得到同一個值
+  ```
+- [x] 資料庫裡的值不合法時拋出錯誤，不改用預設值 -> verify: `node --test src/settings.test.ts`
+  ```
+  RED：Missing expected rejection.
+  GREEN：ok 3 - 資料庫裡的保留天數不合法時拋出錯誤，不改用預設值
+  ```
+- [x] 後台改保留期限的端點寫進資料庫，不再產生 `settings.json` -> verify: `node --test src/server.test.ts`
+  ```
+  RED：Expected values to be strictly equal
+  GREEN：ok 41 - 快照保留期限只接受 0、90、30、7 天，設定會存進資料庫
+  ```
+- [x] 全庫備份包含 `setting` 表 -> verify: `node --test src/repo.test.ts`
+  ```
+  RED：+ undefined（備份裡沒有 setting）
+  GREEN：ok 34 - 全庫備份包含幹事的設定
+  ```
 
 ### 5.4 催稿排程端點
 
-- [ ] 沒帶或帶錯 `Authorization` 時回 401，不推播 -> verify: `node --test src/server.test.ts`
-- [ ] 伺服器沒設定 `CRON_SECRET` 時，任何請求都回 401 -> verify: `node --test src/server.test.ts`
-- [ ] 帶對的權杖時，只推給未確認的單位，回傳送出與失敗數 -> verify: `node --test src/server.test.ts`
+- [x] 沒帶或帶錯 `Authorization` 時回 401，不推播 -> verify: `node --test src/server.test.ts`
+  ```
+  RED：404 !== 401
+  GREEN：ok 43 - 排程催稿沒帶或帶錯權杖時回 401，不推播
+  ```
+- [x] 伺服器沒設定 `CRON_SECRET` 時，任何請求都回 401 -> verify: `node --test src/server.test.ts`
+  ```
+  ok 44 - 伺服器沒設定 CRON_SECRET 時，排程催稿一律回 401
+  （第一次就通過。限制：HTTP 會去掉標頭結尾空白，「Bearer 」送不到伺服器，
+  所以這條測試分辨不出 requireCron 裡的 !secret 判斷在不在；它記錄的是「沒設定就一律 401」這個行為）
+  ```
+- [x] 帶對的權杖時，只推給未確認的單位，回傳送出與失敗數 -> verify: `node --test src/server.test.ts`
+  ```
+  RED：Expected values to be strictly deep-equal（回應沒有 sent/failed）
+  GREEN：ok 45 - 排程催稿帶對權杖時只推給未確認的單位，回傳送出與失敗數
+  ```
 
 ### 5.5 Vercel 進入點
 
-- [ ] `api/index.ts` 匯出的函式能處理請求（例如 `GET /` 回導向 `/liff`） -> verify: `node --test api/index.test.ts`
-- [ ] `vercel.json` 的排程時間是週四台北 10:00（UTC `0 2 * * 4`），而且 includeFiles 涵蓋 `public`、`db`、`settings.example.json` -> verify: `node --test api/index.test.ts`
+- [x] `api/index.ts` 匯出的函式能處理請求（例如 `GET /` 回導向 `/liff`） -> verify: `node --test api/index.test.ts`
+  ```
+  RED：501 !== 302
+  GREEN：ok 1 - 進入點用 server.ts 的路由處理請求：首頁導向 LIFF 入口
+  ```
+- [x] `vercel.json` 的排程時間是週四台北 10:00（UTC `0 2 * * 4`），而且 includeFiles 涵蓋 `public`、`db`、`settings.example.json` -> verify: `node --test api/index.test.ts`
+  ```
+  RED：+ undefined
+  GREEN：ok 2 - vercel.json：所有路徑轉給進入點、執行時要讀的檔案打包進去、催稿排程在週四台北 10:00
+  ```
 
 ### 5.6 部署驗證（Vercel 預覽網址＋你的 Turso 資料庫）
 
 - [ ] 建置成功，`.ts` 的 import 與 `libsql` 原生套件都能運作 -> verify: Vercel 部署紀錄＋`curl -sI https://<預覽網址>/liff`
 - [ ] 第一次開啟時在 Turso 上建好所有資料表，`schema_version` 等於最新編號 -> verify: `turso db shell <資料庫> "SELECT version FROM schema_version"`
 - [ ] Turso 上外鍵檢查有作用：寫入不存在的單位會被拒絕 -> verify: `node scripts/check-turso.ts`（讀環境變數連線，只在一個交易裡試寫後退回）
+  腳本本身已用測試確認判斷正確（部署前）：
+  ```
+  ok 1 - 外鍵檢查有作用時回傳 true，試寫的資料退回不留下
+  ok 2 - 外鍵檢查關掉時回傳 false，試寫的資料一樣退回
+  ```
+  實際對 Turso 執行要等你建好資料庫。
 - [ ] 幹事後台能登入、看到本週狀態 -> verify: 瀏覽器操作截圖，存 `screenshots/pr-<編號>/`
 - [ ] 排程端點帶錯權杖回 401；帶對權杖時，資料庫裡沒有綁定成員，所以送出 0 則（**不會推播給任何人**） -> verify: `curl -s -H "Authorization: Bearer <錯的>" https://<預覽網址>/api/cron/nudge -o /dev/null -w '%{http_code}'`
 
 ### 5.7 收尾
 
-- [ ] README、`.env.example`、`CLAUDE.md` 改成 `DATABASE_URL`、`DATABASE_AUTH_TOKEN`、`CRON_SECRET`，拿掉 `DB_PATH`、`SETTINGS_PATH`、`settings.json` 的說明，加上部署步驟 -> verify: `grep -rn "DB_PATH\|SETTINGS_PATH\|settings.json" README.md .env.example CLAUDE.md src`（應無輸出）
-- [ ] 全部測試通過 -> verify: `npm test`
-- [ ] 型別檢查通過 -> verify: `npm run typecheck`
+- [x] README、`.env.example`、`CLAUDE.md` 改成 `DATABASE_URL`、`DATABASE_AUTH_TOKEN`、`CRON_SECRET`，拿掉 `DB_PATH`、`SETTINGS_PATH`、`settings.json` 的說明，加上部署步驟 -> verify: `grep -rn "DB_PATH\|SETTINGS_PATH\|settings.json" README.md .env.example CLAUDE.md src`（應無輸出）
+  ```
+  src/settings.test.ts:9:// 設定存在資料庫的 setting 表：Vercel 上的檔案是唯讀的，寫不了 settings.json。
+  （只剩這一行：說明為什麼改存資料庫的註解，不是設定說明）
+  ```
+- [x] 全部測試通過 -> verify: `npm test`
+  ```
+  # pass 149
+  # fail 0
+  # skipped 0
+  ```
+- [x] 型別檢查通過 -> verify: `npm run typecheck`
+  ```
+  > tsc
+  typecheck exit 0
+  ```
 
 ---
 

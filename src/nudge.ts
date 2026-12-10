@@ -1,5 +1,5 @@
 // 週四催稿。只推給還沒確認的單位，取代幹事一個一個私訊追人。
-// 由外部排程每週四呼叫一次：node src/nudge.ts
+// 正式環境由 Vercel 排程呼叫 /api/cron/nudge；本機可手動執行：node src/nudge.ts
 import { config, loadEnv } from './config.ts';
 import { openDb, type Db } from './db.ts';
 import { pushText } from './line.ts';

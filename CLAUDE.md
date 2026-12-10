@@ -20,9 +20,11 @@ npm test                               # 全部測試
 npm run typecheck                      # 型別檢查（只檢查，不輸出檔案）
 npm start                              # 啟動伺服器
 npm run demo                           # 本機展示版（範例資料）
+node scripts/check-turso.ts            # 部署後確認 Turso 上的外鍵檢查有作用（讀 DATABASE_URL、DATABASE_AUTH_TOKEN）
 git config core.hooksPath .githooks    # 啟用 commit 前的金鑰掃描（每台電腦一次，需要 gitleaks）
 ```
 
 ## 規則
 
-- 秘密（LINE 權杖、`ADMIN_TOKEN`）只放在 `.env`，不進 git；範例值寫在 `.env.example`
+- 秘密（LINE 權杖、`ADMIN_TOKEN`、`DATABASE_AUTH_TOKEN`、`CRON_SECRET`）只放在 `.env` 或 Vercel 的環境變數，不進 git；範例值寫在 `.env.example`
+- 部署在 Vercel，資料庫是 Turso：資料庫存取一律非同步（`await`），交易裡的查詢要走交易物件；結構變更寫成 `db/migrations/NNN-*.sql`，版號記在 `schema_version` 表
