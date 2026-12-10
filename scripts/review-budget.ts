@@ -1,5 +1,8 @@
 // claude-review 的次數上限：決定這次要不要呼叫 Claude。規則見 plans/review-cap.md。
 
+// 每個 PR 最多審查的次數，開啟那次算第 1 次。
+export const LIMIT = 3;
+
 export interface Decision {
   run: boolean;
   reason: string;
@@ -7,5 +10,11 @@ export interface Decision {
 
 /** action 是 GitHub pull_request 事件的種類；priorReviews 是這個 PR 之前跑完的審查次數。 */
 export function shouldReview(action: string, priorReviews: number): Decision {
+  if (priorReviews >= LIMIT) {
+    return {
+      run: false,
+      reason: `這個 PR 已自動審查 ${priorReviews} 次（上限 ${LIMIT} 次），不再自動重審。要再審請在 PR 頁面切草稿再切回可審查。`,
+    };
+  }
   return { run: true, reason: `之前已審查 ${priorReviews} 次` };
 }
