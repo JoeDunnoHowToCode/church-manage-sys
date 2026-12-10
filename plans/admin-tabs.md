@@ -1,6 +1,6 @@
 # 計畫：幹事後台改成分頁（方案 B）
 
-狀態：**你已核准（2026-12-10），實作中**
+狀態：**實作完成（2026-12-10），PR 等你審閱**
 建立日期：2026-12-10　｜　分支：`feat/admin-tabs`（從 `master` 開）
 軌道：一般功能（Gate 1–3）。只改畫面，不改 API、不改資料庫。
 
@@ -27,7 +27,7 @@
 
 | 分頁 | 放什麼 | 現在的 id |
 | --- | --- | --- |
-| 本週 `#week` | 動作列：狀態標籤、截稿時間、預覽列印、看已出刊版本、**標記已出刊**；三個數字卡（未確認單位 n/總數、上次出刊後改過幾筆、幹事代填率）；尚未確認的單位；上次出刊後改過的項目；收合的「本週調整」（重新開放、節期） | `open` `open-printed` `generate` `status` `fill-rate` `pending` `changed` `reopen-at` `reopen` `occasion` `save-occasion` |
+| 本週 `#week` | 動作列：狀態標籤、截稿時間、預覽列印、看已出刊版本、**標記已出刊**；三個數字卡（未確認單位數、上次出刊後改過幾筆、幹事代填率）；尚未確認的單位；上次出刊後改過的項目；收合的「本週調整」（重新開放、節期） | `open` `open-printed` `generate` `status` `fill-rate` `pending` `changed` `reopen-at` `reopen` `occasion` `save-occasion` |
 | 週報內容 `#content` | 本週全部項目、新增／編輯表單、佔位區塊 | `items` `item-form` `placeholders` |
 | 單位與成員 `#setup` | 單位清單與新增、成員綁定 | `units` `add-unit` `members` `add-member` |
 | 設定 `#settings` | 重複規則、出刊版本保留期限（含說明）、資料匯出（匯出 CSV、全庫備份） | `rules` `add-rule` `retention` `csv` `dump` |
@@ -82,18 +82,73 @@
 
 ## 4. 檢查清單
 
-- [ ] 程式用到的 id 在 HTML 都剛好一個（保險測試，直接通過） -> verify: `node --test src/admin-page.test.ts`
-- [ ] 頂列有四個分頁：本週、週報內容、單位與成員、設定，連到 `#week` `#content` `#setup` `#settings` -> verify: `node --test src/admin-page.test.ts`
-- [ ] 「本週」分頁含出刊、預覽、狀態、未確認單位、改過項目、重新開放、節期 -> verify: `node --test src/admin-page.test.ts`
-- [ ] 「週報內容」分頁含項目表格、新增表單、佔位區塊 -> verify: `node --test src/admin-page.test.ts`
-- [ ] 「單位與成員」分頁含單位、成員綁定 -> verify: `node --test src/admin-page.test.ts`
-- [ ] 「設定」分頁含重複規則、保留期限、匯出 CSV、全庫備份 -> verify: `node --test src/admin-page.test.ts`
-- [ ] 按鈕三級：標記已出刊是主要、預覽列印是次要、重新整理／CSV／備份是不常用 -> verify: `node --test src/admin-page.test.ts`
-- [ ] 瀏覽器：點四個分頁都切得過去，網址 `#` 跟著變 -> verify: 內建瀏覽器開 `npm run demo` 的 `/admin?token=demo`，逐一點擊並截圖
-- [ ] 瀏覽器：重新整理停在同一頁；`#abc` 或沒有 `#` 顯示「本週」 -> verify: 內建瀏覽器開 `/admin?token=demo#settings`、`#abc`、無 `#`，讀出顯示中的分頁
-- [ ] 瀏覽器：數字卡和分頁標籤的數字與資料一致（範例資料：6/9、5、0%） -> verify: 內建瀏覽器讀 `#week` 分頁的文字
-- [ ] 瀏覽器：編輯一筆項目、儲存節期、標記已出刊仍然正常，主控台沒有錯誤 -> verify: 內建瀏覽器操作後讀主控台訊息
-- [ ] 全部測試與型別檢查通過 -> verify: `npm test && npm run typecheck`
+紅燈都是斷言失敗（例如 `error: '找不到 <section id="tab-week">'`、`'reload 要是 quiet，現在是 ghost'`），每個紅燈和綠燈各自一個 commit。第 8、9 項是實作時補上的（主日選單在頂列、本週調整收起來），計畫原本沒列。
+
+- [x] 程式用到的 id 在 HTML 都剛好一個（保險測試，直接通過） -> verify: `node --test src/admin-page.test.ts`
+- [x] 頂列有四個分頁：本週、週報內容、單位與成員、設定，連到 `#week` `#content` `#setup` `#settings` -> verify: `node --test src/admin-page.test.ts`
+- [x] 「本週」分頁含出刊、預覽、狀態、未確認單位、改過項目、重新開放、節期 -> verify: `node --test src/admin-page.test.ts`
+- [x] 「週報內容」分頁含項目表格、新增表單、佔位區塊 -> verify: `node --test src/admin-page.test.ts`
+- [x] 「單位與成員」分頁含單位、成員綁定 -> verify: `node --test src/admin-page.test.ts`
+- [x] 「設定」分頁含重複規則、保留期限、匯出 CSV、全庫備份 -> verify: `node --test src/admin-page.test.ts`
+- [x] 按鈕三級：標記已出刊是主要、預覽列印是次要、重新整理／CSV／備份是不常用 -> verify: `node --test src/admin-page.test.ts`
+- [x] 主日選單與重新整理在頂列 -> verify: `node --test src/admin-page.test.ts`
+- [x] 重新開放與節期收在預設收合的「本週調整」 -> verify: `node --test src/admin-page.test.ts`
+
+```
+ok 1 - 程式用到的每個 id，在 HTML 裡都剛好出現一次
+ok 2 - 頂列有四個分頁，依序是本週、週報內容、單位與成員、設定
+ok 3 - 「本週」分頁放出刊、預覽、狀態、未確認單位、改過項目、重新開放、節期
+ok 4 - 「週報內容」分頁放項目表格、新增表單、佔位區塊
+ok 5 - 「單位與成員」分頁放單位清單與新增、成員綁定
+ok 6 - 「設定」分頁放重複規則、出刊版本保留期限、匯出 CSV、全庫備份
+ok 7 - 按鈕分三級：標記已出刊是主要、預覽列印是次要、重新整理／CSV／備份是不常用
+ok 8 - 主日選單與重新整理在頂列，切到哪個分頁都看得到
+ok 9 - 重新開放與節期收在「本週調整」裡，預設是收起來的
+```
+
+- [x] 瀏覽器：點四個分頁都切得過去，網址 `#` 跟著變 -> verify: 內建瀏覽器開 `/admin?token=demo`，點「設定」
+
+```
+{ "hash": "#settings", "visible": ["settings"], "scrollY": 0 }
+```
+
+- [x] 瀏覽器：重新整理停在同一頁；`#abc` 或沒有 `#` 顯示「本週」；上一頁可用 -> verify: 內建瀏覽器重新整理、開 `#abc`、無 `#`、改到 `#content` 再按上一頁
+
+```
+重新整理後：{ "after_reload_hash": "#settings", "visible": ["settings"] }
+#abc：     { "visible": ["week"], "selected": ["true","false","false","false"] }
+無 #：     { "hash": "", "visible": ["week"], "selected": ["true","false","false","false"] }
+上一頁：   { "to_content": ["content"], "after_back": ["week"], "hash": "#abc" }
+```
+
+- [x] 瀏覽器：數字卡和分頁標籤的數字與資料一致 -> verify: 內建瀏覽器讀 `#week` 分頁
+
+```
+{ "badge": ["6", false], "stats": ["6", "5", "0%"], "state": "開放中" }
+```
+
+  數字卡改成只顯示未確認單位「數」，不顯示「/總數」：範例資料有 9 個單位，但「教會」這種教會層級單位不一定要確認，分母容易誤導。
+
+- [x] 瀏覽器：編輯一筆項目、儲存節期、標記已出刊、換主日仍然正常，主控台沒有錯誤 -> verify: 內建瀏覽器操作後讀主控台訊息
+
+```
+編輯：   { "formTitle": "編輯項目：教會", "notice": "已儲存修改", "edited": true, "stillContent": true }
+節期：   { "notice": "已儲存節期", "headline": "第 50 週　測試節期" }
+出刊：   { "notice": "已標記出刊", "state": "已出刊", "printedBtn": true }
+換主日： { "visible": ["setup"], "headline": "第 51 週　待降節第四主日", "error": "" }
+主控台： No console logs.
+```
+
+- [x] 全部測試與型別檢查通過 -> verify: `npm test && npm run typecheck`
+
+```
+# tests 151
+# pass 151
+# fail 0
+# skipped 0
+> tsc   （沒有錯誤）
+```
+
 - [ ] 截圖存到 `screenshots/pr-<編號>/`（四個分頁各一張） -> verify: `ls screenshots/pr-<編號>/`
 
 ## 5. Claude 自行決定
@@ -103,6 +158,8 @@
 - 不加 `jsdom`。分頁切換用瀏覽器實測加截圖驗證（見第 3 節）。
 - 新樣式只套在後台。LIFF 頁面共用 `app.css`，所以新規則都加 `.admin` 前綴。
 - PR #7（`deploy/vercel-turso`）沒有改 `public/`，這個分支和它不會衝突。
+- 分頁區塊用 `` $(`tab-${name}`) `` 取得：保險測試只認得 `$('完整 id')`，寫成 `'tab-' + name` 會被當成一個叫 `tab-` 的 id。四個 `tab-*` 區塊已由各分頁的測試檢查。
+- 瀏覽器實測：共用資料夾的 `.claude/launch.json` 這個 session 不能改，所以改在背景用 `DEMO_PORT=3101 node <worktree>/src/demo.ts` 啟動展示伺服器（資料檔放在暫存資料夾），再用內建瀏覽器開。
 
 ## 6. 需要核准的項目
 
