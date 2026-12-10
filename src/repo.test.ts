@@ -354,6 +354,21 @@ test('修改規則時間：未截稿的空白場次換成新時間，已截稿�
   assert.equal((await activeRules(db))[0].defaultTime, '13:00');
 });
 
+test('修改規則時間：已填主題、時間還是舊預設的場次跟著改，主題保留', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  const rule = (await activeRules(db))[0];
+  const filled = (await itemsForWeek(db, '2026-08-16')).find((item) => item.ruleId === rule.id)!;
+  await updateItem(db, filled.id, { topic: '詩歌分享' }, ADMIN);
+
+  await updateRule(db, rule.id, { ...rule, defaultTime: '13:00', defaultPlace: '副堂' }, WINDOW, BEFORE_FIRST_DEADLINE);
+
+  const after = (await itemById(db, filled.id))!;
+  assert.equal(after.eventTime, '13:00');
+  assert.equal(after.place, '副堂');
+  assert.equal(after.topic, '詩歌分享');
+});
+
 test('停用單位時，它所有規則的未來空白場次一併刪除', async () => {
   const { db, youth } = await seeded();
   await syncSkeletons(db, WINDOW);
