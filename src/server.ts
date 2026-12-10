@@ -129,8 +129,8 @@ function draftFromBody(body: Record<string, unknown>) {
   };
 }
 
-function assertSchedule(db: Db, startSunday: IsoDate, endSunday: IsoDate): void {
-  const error = repo.scheduleError(db, startSunday, endSunday);
+async function assertSchedule(db: Db, startSunday: IsoDate, endSunday: IsoDate): Promise<void> {
+  const error = await repo.scheduleError(db, startSunday, endSunday);
   if (error) throw new HttpError(400, error);
 }
 
@@ -172,7 +172,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       throw new HttpError(401, '登入已過期，請重新開啟頁面');
     }
 
-    const member = repo.memberByLineId(db, identity.userId);
+    const member = await repo.memberByLineId(db, identity.userId);
     if (!member) {
       // 未綁定的人要看得到自己的 LINE ID，才有辦法拿給幹事登記。
       throw new HttpError(403, `尚未綁定。請將這串代碼交給幹事登記：${identity.userId}`);
@@ -209,24 +209,28 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       if (route === 'POST /api/session') {
         const member = await requireMember(req);
         const window = rollingWindow(now);
-        repo.refreshWindow(db, window);
+        await repo.refreshWindow(db, window);
         const allowed = repo.allowedCategories(member.unitCategory ?? 'fellowship');
-        return json(res, 200, {
-          member,
-          currentSunday: formatDate(currentSunday(now)),
-          categories: SECTIONS.filter((section) => allowed.includes(section.category)),
-          weeks: window.map((date) => {
-            const week = repo.weekRow(db, formatDate(date));
-            return week
+        const weeks = [];
+        for (const date of window) {
+          const week = await repo.weekRow(db, formatDate(date));
+          weeks.push(
+            week
               ? {
                   sunday: week.sunday,
                   seq: week.seq,
                   occasion: week.occasion,
                   deadlineAt: week.deadline_at,
-                  locked: repo.isLocked(db, week.sunday, now),
+                  locked: await repo.isLocked(db, week.sunday, now),
                 }
-              : null;
-          }),
+              : null,
+          );
+        }
+        return json(res, 200, {
+          member,
+          currentSunday: formatDate(currentSunday(now)),
+          categories: SECTIONS.filter((section) => allowed.includes(section.category)),
+          weeks,
         });
       }
 
@@ -236,7 +240,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const window = rollingWindow(now);
         const from = formatDate(window[0]);
         const to = formatDate(window[window.length - 1]);
-        return json(res, 200, { from, to, items: repo.itemsForUnit(db, unitId, from, to) });
+        return json(res, 200, { from, to, items: await repo.itemsForUnit(db, unitId, from, to) });
       }
 
       if (route === 'POST /api/item') {
@@ -247,15 +251,15 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const id = Number(body.id ?? 0);
 
         if (id > 0) {
-          const existing = repo.itemById(db, id);
+          const existing = await repo.itemById(db, id);
           if (!existing || existing.unitId !== unitId) throw new HttpError(403, '只能修改自己團契的內容');
           // 跨週的消息只要還有沒截稿的週就能改，改的是之後要印的內容。
-          if (repo.isLocked(db, existing.endSunday, now)) {
+          if (await repo.isLocked(db, existing.endSunday, now)) {
             throw new HttpError(409, '這則內容刊登的週都已經截稿，要改請洽幹事');
           }
           const fields = pickFields(body, MEMBER_FIELDS);
-          if (typeof fields.endSunday === 'string') assertSchedule(db, existing.startSunday, fields.endSunday);
-          repo.updateItem(db, id, fields, actor);
+          if (typeof fields.endSunday === 'string') await assertSchedule(db, existing.startSunday, fields.endSunday);
+          await repo.updateItem(db, id, fields, actor);
           return json(res, 200, { id });
         }
 
@@ -263,21 +267,21 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         if (!repo.allowedCategories(member.unitCategory ?? 'fellowship').includes(draft.category)) {
           throw new HttpError(403, '本會消息、教界消息與代禱事項由幹事或牧師發布');
         }
-        assertSchedule(db, draft.startSunday, draft.endSunday);
-        if (repo.isLocked(db, draft.startSunday, now)) throw new HttpError(409, '這一週已經截稿，要加請洽幹事');
-        return json(res, 201, { id: repo.addItem(db, { unitId, ...draft }, actor) });
+        await assertSchedule(db, draft.startSunday, draft.endSunday);
+        if (await repo.isLocked(db, draft.startSunday, now)) throw new HttpError(409, '這一週已經截稿，要加請洽幹事');
+        return json(res, 201, { id: await repo.addItem(db, { unitId, ...draft }, actor) });
       }
 
       if (route === 'DELETE /api/item') {
         const member = await requireMember(req);
         const unitId = requireUnit(member);
         const id = Number(url.searchParams.get('id') ?? 0);
-        const existing = repo.itemById(db, id);
+        const existing = await repo.itemById(db, id);
         if (existing && existing.unitId !== unitId) throw new HttpError(403, '只能刪除自己團契的內容');
-        if (existing && repo.isLocked(db, existing.endSunday, now)) {
+        if (existing && (await repo.isLocked(db, existing.endSunday, now))) {
           throw new HttpError(409, '這則內容刊登的週都已經截稿，要刪請洽幹事');
         }
-        if (!repo.deleteItem(db, id, unitId)) {
+        if (!(await repo.deleteItem(db, id, unitId))) {
           throw new HttpError(403, '規則產生的場次不能刪除；要暫停，請在主題寫「本週暫停」');
         }
         return json(res, 200, { id });
@@ -288,15 +292,15 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const unitId = requireUnit(member);
         const body = await readJsonBody(req);
         const sunday = String(body.sunday ?? formatDate(currentSunday(now)));
-        if (!repo.weekRow(db, sunday)) throw new HttpError(400, '找不到這一週');
-        repo.confirmWeek(db, sunday, unitId, member.id);
+        if (!(await repo.weekRow(db, sunday))) throw new HttpError(400, '找不到這一週');
+        await repo.confirmWeek(db, sunday, unitId, member.id);
         return json(res, 200, { sunday, unitId });
       }
 
       // 團契端的完整週報預覽。佔位區塊只留位置不給內容，那裡可能貼著奉獻名單。
       if (route === 'GET /api/preview') {
         await requireMember(req);
-        return html(res, renderBulletin(db, sundayParam(url, now), config.churchName, { maskPlaceholders: true }));
+        return html(res, await renderBulletin(db, sundayParam(url, now), config.churchName, { maskPlaceholders: true }));
       }
 
       const isAdminRoute =
@@ -307,30 +311,30 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 
       if (route === 'GET /api/admin/review') {
         const window = rollingWindow(now);
-        repo.refreshWindow(db, window);
+        await repo.refreshWindow(db, window);
         // 跟補週一樣在進站時做，不另外開排程。
         const settings = loadSettings(config.settingsPath);
-        repo.pruneSnapshots(db, settings.snapshotRetentionDays, now);
+        await repo.pruneSnapshots(db, settings.snapshotRetentionDays, now);
         const sunday = sundayParam(url, now);
         return json(res, 200, {
           sunday,
-          week: repo.weekRow(db, sunday) ?? null,
-          locked: repo.isLocked(db, sunday, now),
-          changed: repo.changedSince(db, sunday),
-          pending: repo.pendingUnits(db, sunday),
-          items: repo.itemsForWeek(db, sunday),
-          placeholders: repo.placeholdersForWeek(db, sunday),
-          fillRate: { week: repo.fillRateForWeek(db, sunday), toDate: repo.fillRateToDate(db) },
+          week: (await repo.weekRow(db, sunday)) ?? null,
+          locked: await repo.isLocked(db, sunday, now),
+          changed: await repo.changedSince(db, sunday),
+          pending: await repo.pendingUnits(db, sunday),
+          items: await repo.itemsForWeek(db, sunday),
+          placeholders: await repo.placeholdersForWeek(db, sunday),
+          fillRate: { week: await repo.fillRateForWeek(db, sunday), toDate: await repo.fillRateToDate(db) },
           sections: SECTIONS,
           placeholderBlocks: repo.PLACEHOLDERS,
           snapshotRetentionDays: settings.snapshotRetentionDays,
-          hasSnapshot: repo.snapshotFor(db, sunday) !== null,
+          hasSnapshot: (await repo.snapshotFor(db, sunday)) !== null,
           weeks: window.map(formatDate),
         });
       }
 
       if (route === 'GET /api/admin/units') {
-        return json(res, 200, { units: repo.listUnits(db), members: repo.listMembers(db) });
+        return json(res, 200, { units: await repo.listUnits(db), members: await repo.listMembers(db) });
       }
 
       if (route === 'POST /api/admin/unit') {
@@ -339,7 +343,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         if (!name) throw new HttpError(400, '單位名稱不能空白');
         const category = String(body.category ?? 'fellowship');
         if (!['fellowship', 'ministry', 'church'].includes(category)) throw new HttpError(400, '單位分類不正確');
-        return json(res, 201, { id: repo.addUnit(db, name, category as repo.Unit['category']) });
+        return json(res, 201, { id: await repo.addUnit(db, name, category as repo.Unit['category']) });
       }
 
       if (route === 'POST /api/admin/member') {
@@ -348,7 +352,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         if (!lineUserId.startsWith('U')) throw new HttpError(400, 'LINE 代碼應該是 U 開頭的一串字');
         const role = String(body.role ?? 'contributor');
         if (!['contributor', 'secretary', 'pastor'].includes(role)) throw new HttpError(400, '角色不正確');
-        const id = repo.addMember(
+        const id = await repo.addMember(
           db,
           lineUserId,
           String(body.displayName ?? '').trim(),
@@ -360,14 +364,14 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 
       if (route === 'POST /api/admin/unit/deactivate') {
         const body = await readJsonBody(req);
-        const removed = repo.deactivateUnit(db, Number(body.id), now);
+        const removed = await repo.deactivateUnit(db, Number(body.id), now);
         if (removed === null) throw new HttpError(404, '找不到這個單位');
         return json(res, 200, { id: body.id, removed });
       }
 
       if (route === 'POST /api/admin/member/deactivate') {
         const body = await readJsonBody(req);
-        if (!repo.deactivateMember(db, Number(body.id))) throw new HttpError(404, '找不到這位成員');
+        if (!(await repo.deactivateMember(db, Number(body.id)))) throw new HttpError(404, '找不到這位成員');
         return json(res, 200, { id: body.id });
       }
 
@@ -375,7 +379,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const body = await readJsonBody(req);
         const anchor = String(body.anchor ?? '');
         if (!ISO_DATE.test(anchor)) throw new HttpError(400, '請選起算日');
-        const id = repo.addRule(db, {
+        const id = await repo.addRule(db, {
           unitId: Number(body.unitId),
           category: 'meeting',
           rrule: String(body.rrule),
@@ -383,16 +387,16 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           defaultTime: optionalText(body, 'defaultTime'),
           defaultPlace: optionalText(body, 'defaultPlace'),
         });
-        return json(res, 201, { id, skeletonsAdded: repo.syncSkeletons(db, rollingWindow(now)) });
+        return json(res, 201, { id, skeletonsAdded: await repo.syncSkeletons(db, rollingWindow(now)) });
       }
 
       if (route === 'GET /api/admin/rules') {
-        return json(res, 200, { rules: repo.activeRules(db) });
+        return json(res, 200, { rules: await repo.activeRules(db) });
       }
 
       if (route === 'POST /api/admin/rule/deactivate') {
         const body = await readJsonBody(req);
-        const removed = repo.deactivateRule(db, Number(body.id), now);
+        const removed = await repo.deactivateRule(db, Number(body.id), now);
         if (removed === null) throw new HttpError(404, '找不到這條規則');
         return json(res, 200, { id: body.id, removed });
       }
@@ -400,9 +404,9 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       if (route === 'POST /api/admin/sync') {
         const window = rollingWindow(now);
         return json(res, 200, {
-          weeksAdded: repo.ensureWeeks(db, window),
-          occasionsApplied: repo.applyOccasions(db, window),
-          skeletonsAdded: repo.syncSkeletons(db, window),
+          weeksAdded: await repo.ensureWeeks(db, window),
+          occasionsApplied: await repo.applyOccasions(db, window),
+          skeletonsAdded: await repo.syncSkeletons(db, window),
         });
       }
 
@@ -411,28 +415,28 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const id = Number(body.id ?? 0);
 
         if (id > 0) {
-          const existing = repo.itemById(db, id);
+          const existing = await repo.itemById(db, id);
           if (!existing) throw new HttpError(404, '找不到這個項目');
           const fields = pickFields(body, ADMIN_FIELDS);
-          assertSchedule(
+          await assertSchedule(
             db,
             typeof fields.startSunday === 'string' ? fields.startSunday : existing.startSunday,
             typeof fields.endSunday === 'string' ? fields.endSunday : existing.endSunday,
           );
-          repo.updateItem(db, id, fields, repo.ADMIN);
+          await repo.updateItem(db, id, fields, repo.ADMIN);
           return json(res, 200, { id });
         }
 
         const unitId = Number(body.unitId ?? 0);
-        if (!repo.unitById(db, unitId)) throw new HttpError(400, '請選單位');
+        if (!(await repo.unitById(db, unitId))) throw new HttpError(400, '請選單位');
         const draft = draftFromBody(body);
-        assertSchedule(db, draft.startSunday, draft.endSunday);
-        return json(res, 201, { id: repo.addItem(db, { unitId, ...draft }, repo.ADMIN) });
+        await assertSchedule(db, draft.startSunday, draft.endSunday);
+        return json(res, 201, { id: await repo.addItem(db, { unitId, ...draft }, repo.ADMIN) });
       }
 
       if (route === 'DELETE /api/admin/item') {
         const id = Number(url.searchParams.get('id') ?? 0);
-        if (!repo.deleteItem(db, id)) {
+        if (!(await repo.deleteItem(db, id))) {
           throw new HttpError(403, '規則產生的場次不能刪除；要暫停，請在主題寫「本週暫停」');
         }
         return json(res, 200, { id });
@@ -440,7 +444,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 
       if (route === 'POST /api/admin/placeholder') {
         const body = await readJsonBody(req, PLACEHOLDER_LIMIT);
-        const error = repo.setPlaceholder(db, String(body.sunday ?? ''), String(body.block ?? ''), {
+        const error = await repo.setPlaceholder(db, String(body.sunday ?? ''), String(body.block ?? ''), {
           text: body.text === undefined || body.text === null ? null : String(body.text),
           image: body.image ? String(body.image) : null,
         });
@@ -458,14 +462,14 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 
       if (route === 'POST /api/admin/reopen') {
         const body = await readJsonBody(req);
-        const error = repo.reopenWeek(db, String(body.sunday ?? ''), String(body.deadlineAt ?? ''));
+        const error = await repo.reopenWeek(db, String(body.sunday ?? ''), String(body.deadlineAt ?? ''));
         if (error) throw new HttpError(400, error);
         return json(res, 200, { sunday: body.sunday, deadlineAt: body.deadlineAt });
       }
 
       if (route === 'POST /api/admin/occasion') {
         const body = await readJsonBody(req);
-        if (!repo.setOccasion(db, String(body.sunday), String(body.name))) {
+        if (!(await repo.setOccasion(db, String(body.sunday), String(body.name)))) {
           throw new HttpError(404, '找不到這一週');
         }
         return json(res, 200, { sunday: body.sunday });
@@ -474,14 +478,14 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       if (route === 'POST /api/admin/generate') {
         const body = await readJsonBody(req);
         const sunday = String(body.sunday ?? formatDate(currentSunday(now)));
-        if (!repo.markGenerated(db, sunday)) throw new HttpError(404, '找不到這一週');
-        repo.saveSnapshot(db, sunday, renderBulletin(db, sunday, config.churchName));
+        if (!(await repo.markGenerated(db, sunday))) throw new HttpError(404, '找不到這一週');
+        await repo.saveSnapshot(db, sunday, await renderBulletin(db, sunday, config.churchName));
         return json(res, 200, { sunday });
       }
 
       const printed = /^\/bulletin\/(\d{4}-\d{2}-\d{2})\/printed$/.exec(url.pathname);
       if (req.method === 'GET' && printed) {
-        const snapshot = repo.snapshotFor(db, printed[1]);
+        const snapshot = await repo.snapshotFor(db, printed[1]);
         if (snapshot === null) throw new HttpError(404, '這一週沒有出刊版本');
         return html(res, snapshot);
       }
@@ -489,7 +493,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       if (req.method === 'GET' && url.pathname.startsWith('/bulletin/')) {
         const sunday = url.pathname.slice('/bulletin/'.length);
         if (!ISO_DATE.test(sunday)) throw new HttpError(400, '日期格式不正確');
-        return html(res, renderBulletin(db, sunday, config.churchName));
+        return html(res, await renderBulletin(db, sunday, config.churchName));
       }
 
       if (route === 'GET /export/week.csv') {
@@ -498,7 +502,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           'Content-Type': 'text/csv; charset=utf-8',
           'Content-Disposition': `attachment; filename="bulletin-${sunday}.csv"`,
         });
-        res.end(weekCsv(db, sunday));
+        res.end(await weekCsv(db, sunday));
         return;
       }
 
@@ -507,7 +511,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           'Content-Type': 'application/json; charset=utf-8',
           'Content-Disposition': 'attachment; filename="bulletin-dump.json"',
         });
-        res.end(dumpJson(db));
+        res.end(await dumpJson(db));
         return;
       }
 
@@ -520,14 +524,14 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
   };
 }
 
-export function start(): void {
+export async function start(): Promise<void> {
   loadEnv();
-  const db = openDb(config.dbPath);
+  const db = await openDb(config.dbPath);
   loadSettings(config.settingsPath); // settings.json 壞掉時在啟動當下就停，不要等到幹事打開後台
-  repo.refreshWindow(db, rollingWindow(new Date()));
+  await repo.refreshWindow(db, rollingWindow(new Date()));
   createServer(createApp(db)).listen(config.port, () => {
     console.log(`週報系統啟動於 http://localhost:${config.port}`);
   });
 }
 
-if (import.meta.filename === process.argv[1]) start();
+if (import.meta.filename === process.argv[1]) await start();

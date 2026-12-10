@@ -33,16 +33,16 @@ let youth: number;
 let church: number;
 
 before(async () => {
-  db = openDb(':memory:');
-  refreshWindow(db, rollingWindow(BEFORE_DEADLINE));
+  db = await openDb(':memory:');
+  await refreshWindow(db, rollingWindow(BEFORE_DEADLINE));
 
-  youth = addUnit(db, '少年團契', 'fellowship');
-  church = addUnit(db, '教會', 'church');
-  addMember(db, 'Uyouth', '少年同工', youth, 'contributor');
-  addMember(db, 'Uchurch', '教會幹事', church, 'secretary');
-  addMember(db, 'Unounit', '尚未分組', null, 'contributor');
+  youth = await addUnit(db, '少年團契', 'fellowship');
+  church = await addUnit(db, '教會', 'church');
+  await addMember(db, 'Uyouth', '少年同工', youth, 'contributor');
+  await addMember(db, 'Uchurch', '教會幹事', church, 'secretary');
+  await addMember(db, 'Unounit', '尚未分組', null, 'contributor');
 
-  addRule(db, {
+  await addRule(db, {
     unitId: youth,
     category: 'meeting',
     rrule: 'FREQ=WEEKLY;BYDAY=SU',
@@ -50,8 +50,8 @@ before(async () => {
     defaultTime: '12:30',
     defaultPlace: '三樓大教室',
   });
-  refreshWindow(db, rollingWindow(BEFORE_DEADLINE));
-  addItem(
+  await refreshWindow(db, rollingWindow(BEFORE_DEADLINE));
+  await addItem(
     db,
     { unitId: church, category: 'church', startSunday: '2026-08-02', endSunday: '2026-08-30', body: '教會後停車場標線已重新劃記' },
     ADMIN,
@@ -130,9 +130,9 @@ test('跨週的團契消息在區間內每一週都會出現', async () => {
   );
   assert.equal(response.status, 201);
   for (const sunday of ['2026-08-02', '2026-08-09', '2026-08-16']) {
-    assert.equal(itemsForWeek(db, sunday).some((item) => item.body === '暑期營隊開始報名'), true, sunday);
+    assert.equal((await itemsForWeek(db, sunday)).some((item) => item.body === '暑期營隊開始報名'), true, sunday);
   }
-  assert.equal(itemsForWeek(db, '2026-08-23').some((item) => item.body === '暑期營隊開始報名'), false);
+  assert.equal((await itemsForWeek(db, '2026-08-23')).some((item) => item.body === '暑期營隊開始報名'), false);
 });
 
 test('臨時聚會依日期自動歸入那一週的週報', async () => {
@@ -142,7 +142,7 @@ test('臨時聚會依日期自動歸入那一週的週報', async () => {
     post({ category: 'meeting', eventDate: '2026-08-05', eventTime: '19:30', topic: '禱告會' }),
   );
   const { id } = await response.json();
-  assert.equal(itemById(db, id)!.startSunday, '2026-08-02');
+  assert.equal((await itemById(db, id))!.startSunday, '2026-08-02');
 });
 
 test('刊登區間超出可排程範圍時說明原因', async () => {
@@ -156,8 +156,8 @@ test('刊登區間超出可排程範圍時說明原因', async () => {
 });
 
 test('截稿後不能改當週內容，但還沒截稿的週可以', async () => {
-  const thisWeek = itemsForWeek(db, '2026-08-02').find((item) => item.unitName === '少年團契' && item.ruleId);
-  const multiWeek = itemsForWeek(db, '2026-08-02').find((item) => item.body === '暑期營隊開始報名');
+  const thisWeek = (await itemsForWeek(db, '2026-08-02')).find((item) => item.unitName === '少年團契' && item.ruleId);
+  const multiWeek = (await itemsForWeek(db, '2026-08-02')).find((item) => item.body === '暑期營隊開始報名');
   assert.ok(thisWeek && multiWeek);
 
   await withClock(AFTER_DEADLINE, async () => {
@@ -177,7 +177,7 @@ test('截稿後不能改當週內容，但還沒截稿的週可以', async () =>
 });
 
 test('不能改別的團契的內容', async () => {
-  const churchItem = itemsForWeek(db, '2026-08-02').find((item) => item.category === 'church');
+  const churchItem = (await itemsForWeek(db, '2026-08-02')).find((item) => item.category === 'church');
   const response = await asMember('Uyouth', '/api/item', post({ id: churchItem!.id, body: '偷改' }));
   assert.equal(response.status, 403);
 });
@@ -187,7 +187,7 @@ test('沒有綁定單位的人不能填內容', async () => {
 });
 
 test('規則產生的場次不能刪除', async () => {
-  const skeleton = itemsForWeek(db, '2026-08-09').find((item) => item.ruleId);
+  const skeleton = (await itemsForWeek(db, '2026-08-09')).find((item) => item.ruleId);
   assert.equal((await asMember('Uyouth', `/api/item?id=${skeleton!.id}`, { method: 'DELETE' })).status, 403);
   assert.equal((await admin(`/api/admin/item?id=${skeleton!.id}`, { method: 'DELETE' })).status, 403);
 });
@@ -219,14 +219,14 @@ test('幹事可以新增本會消息，並修改任何單位的內容', async ()
   );
   assert.equal(created.status, 201);
 
-  const youthItem = itemsForWeek(db, '2026-08-09').find((item) => item.unitName === '少年團契' && item.ruleId);
+  const youthItem = (await itemsForWeek(db, '2026-08-09')).find((item) => item.unitName === '少年團契' && item.ruleId);
   const edited = await admin('/api/admin/item', post({ id: youthItem!.id, topic: '幹事代填的主題' }));
   assert.equal(edited.status, 200);
-  assert.equal(itemById(db, youthItem!.id)!.filledVia, 'admin');
+  assert.equal((await itemById(db, youthItem!.id))!.filledVia, 'admin');
 });
 
 test('標記出刊後團契不能再改，幹事重新開放後又可以', async () => {
-  const skeleton = itemsForWeek(db, '2026-08-16').find((item) => item.ruleId)!;
+  const skeleton = (await itemsForWeek(db, '2026-08-16')).find((item) => item.ruleId)!;
   await admin('/api/admin/generate', post({ sunday: '2026-08-16' }));
   assert.equal((await asMember('Uyouth', '/api/item', post({ id: skeleton.id, topic: '出刊後' }))).status, 409);
 
@@ -266,16 +266,16 @@ test('週報渲染包含當週內容與佔位提示', async () => {
   assert.match(html, /此區塊由幹事貼上/);
 });
 
-test('渲染會跳脫使用者輸入的標記', () => {
-  const scratch = openDb(':memory:');
-  refreshWindow(scratch, rollingWindow(parseDate('2026-08-02')));
-  const unit = addUnit(scratch, '<img src=x onerror=alert(1)>', 'fellowship');
-  addItem(
+test('渲染會跳脫使用者輸入的標記', async () => {
+  const scratch = await openDb(':memory:');
+  await refreshWindow(scratch, rollingWindow(parseDate('2026-08-02')));
+  const unit = await addUnit(scratch, '<img src=x onerror=alert(1)>', 'fellowship');
+  await addItem(
     scratch,
     { unitId: unit, category: 'church', startSunday: '2026-08-02', endSunday: '2026-08-02', body: '<script>bad()</script>' },
     ADMIN,
   );
-  const html = renderBulletin(scratch, '2026-08-02', '教會');
+  const html = await renderBulletin(scratch, '2026-08-02', '教會');
   assert.equal(html.includes('<script>bad()</script>'), false);
   assert.equal(html.includes('onerror=alert(1)'), false);
   assert.match(html, /&lt;script&gt;/);
@@ -345,13 +345,13 @@ test('成員角色不正確時回 400', async () => {
 });
 
 test('團契刪除別的單位的項目時，錯誤訊息是只能刪自己的', async () => {
-  const churchItem = itemsForWeek(db, '2026-08-02').find((item) => item.unitId === church)!;
+  const churchItem = (await itemsForWeek(db, '2026-08-02')).find((item) => item.unitId === church)!;
 
   const response = await asMember('Uyouth', `/api/item?id=${churchItem.id}`, { method: 'DELETE' });
 
   assert.equal(response.status, 403);
   assert.equal((await response.json()).error, '只能刪除自己團契的內容');
-  assert.ok(itemById(db, churchItem.id));
+  assert.ok(await itemById(db, churchItem.id));
 });
 
 test('首頁導向 LIFF 入口', async () => {

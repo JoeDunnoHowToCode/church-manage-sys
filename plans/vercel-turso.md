@@ -53,7 +53,7 @@
 
 | 門檻 | 內容 |
 | --- | --- |
-| 新增依賴 | `@libsql/client`（0.18.0）。它會再帶進 5 個套件，其中 `libsql` 是內含原生程式的套件，用來開本機檔案和記憶體資料庫 |
+| 新增依賴 | `@libsql/client`（0.18.0）。實際安裝時連同它的依賴共加了 12 個套件（計畫原本寫 5 個，只算了直接依賴），其中 `libsql` 是內含原生程式的套件，用來開本機檔案和記憶體資料庫 |
 | 資料庫結構變更 | 新增 `schema_version` 表（升級機制用）和 `setting` 表（取代 `settings.json`），各一個升級檔 |
 | 架構決定 | 全專案改成非同步存取資料庫；設定改存資料庫；部署目標改成 Vercel |
 | 花錢 | 不花錢：Vercel Hobby 與 Turso 免費方案。超過 Turso 免費額度時會直接拒絕寫入，不會自動扣款 |
@@ -151,11 +151,39 @@
 
 ### 5.1 換連線（不改行為）
 
-- [ ] 換之前：全部測試通過，記錄測試數與名稱 -> verify: `npm test 2>&1 | tail -8 && node --test 2>&1 | grep -c '^ok '`
-- [ ] 加入 `@libsql/client`，`package-lock.json` 更新 -> verify: `npm ls @libsql/client`
-- [ ] 全部改成非同步後，測試數與名稱跟換之前完全相同、全部通過 -> verify: `npm test 2>&1 | tail -8 && node --test 2>&1 | grep '^ok ' | sort | diff - <before-list>`
-- [ ] 型別檢查通過 -> verify: `npm run typecheck`
-- [ ] 程式裡不再使用 `node:sqlite` -> verify: `grep -rn "node:sqlite" src scripts`（應無輸出）
+- [x] 換之前：全部測試通過，記錄測試數與名稱 -> verify: `npm test 2>&1 | tail -8 && node --test 2>&1 | grep -c '^ok '`
+  ```
+  # tests 142
+  # pass 142
+  # fail 0
+  # skipped 0
+  142
+  ```
+- [x] 加入 `@libsql/client`，`package-lock.json` 更新 -> verify: `npm ls @libsql/client`
+  ```
+  church-bulletin@0.1.0 /Users/joe/Develop/church-manage-sys
+  `-- @libsql/client@0.18.0
+  ```
+  動工前先實測了兩件事：`:memory:` 資料庫在交易結束後資料還在；`PRAGMA foreign_keys = ON` 在本機有作用，交易之後也還有作用。
+- [x] 全部改成非同步後，測試數與名稱跟換之前完全相同、全部通過 -> verify: `npm test 2>&1 | tail -8 && node --test 2>&1 | grep '^ok ' | sort | diff - <before-list>`
+  ```
+  # tests 142
+  # pass 142
+  # fail 0
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  NAMES IDENTICAL (142)
+  ```
+  測試檔的改動另外用腳本比對：`server.test.ts`、`nudge.test.ts` 去掉 `await`、`async`、括號後跟原本完全相同；`repo.test.ts`、`sample.test.ts`、`db.test.ts` 另外有第 6 節列的直接查詢改寫與 `throws` 改 `rejects`，斷言的預期值沒有改。
+- [x] 型別檢查通過 -> verify: `npm run typecheck`
+  ```
+  TYPECHECK OK（tsc 無輸出）
+  ```
+- [x] 程式裡不再使用 `node:sqlite` -> verify: `grep -rn "node:sqlite" src scripts`（應無輸出）
+  ```
+  grep exit 1（無輸出）
+  ```
 
 ### 5.2 升級機制改用版本表
 
@@ -201,7 +229,9 @@
 
 ## 6. 檢查變更（依規則要先寫明）
 
-- **現有測試會被修改**：`Db` 的方法變成非同步，5 個測試檔裡的呼叫要加上 `await`，測試函式改成 `async`。**只做這種機械式修改，斷言一行都不改**；5.1 用「測試名稱清單完全相同」證明沒有少測。
+- **現有測試會被修改**：`Db` 的方法變成非同步，5 個測試檔裡的呼叫要加上 `await`，測試函式改成 `async`。**只做這種機械式修改，斷言的預期值一個都不改**；5.1 用「測試名稱清單完全相同」證明沒有少測。實作時另外有兩種同樣是機械式的改動：
+  - 測試裡直接下 SQL 的地方（`db.prepare(...).get()`、`db.exec(...)`）改用 `db.ts` 的 `get`、`all`、`run` 或 `executeMultiple`，SQL 本身不變
+  - `assert.throws(() => openDb(...))` 改成 `await assert.rejects(openDb(...))`：`openDb` 變成非同步，錯誤改成以被拒絕的 Promise 回報，`throws` 接不到
 - **設定相關的 6 個測試要改寫**，因為功能改了（設定不再存在檔案裡），舊的檢查不再適用：
   - `src/settings.test.ts` 的 5 個：沒有檔案用預設值、檔案值優先、缺欄位補預設、檔案不是合法 JSON 拋錯、不認得的欄位原樣保留
   - `src/server.test.ts:471`「設定會寫進 settings.json」

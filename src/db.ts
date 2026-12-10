@@ -1,30 +1,46 @@
-// SQLite 連線與初始化。整個資料庫是單一檔案，複製它就是一份完整備份。
-import { DatabaseSync } from 'node:sqlite';
+// 資料庫連線與初始化。本機是單一 SQLite 檔案，正式環境是 Turso（雲端版 SQLite），兩邊用同一套 SQL。
+import { createClient, type Client, type InValue, type Transaction } from '@libsql/client';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export type Db = DatabaseSync;
+export type Db = Client;
+// 能執行 SQL 的對象：連線本身，或進行中的交易。交易裡的查詢一定要走交易物件，否則不在交易內。
+export type Exec = Client | Transaction;
 
 const SCHEMA_PATH = fileURLToPath(new URL('../db/schema.sql', import.meta.url));
 const MIGRATIONS_DIR = fileURLToPath(new URL('../db/migrations/', import.meta.url));
 
+// 沒寫通訊協定的位置視為本機檔案路徑，例如 bulletin.db 或測試的暫存檔。
+function toUrl(location: string): string {
+  return location.includes(':') ? location : `file:${location}`;
+}
+
 // schema.sql 是第 1 版，之後的改動一律寫成 db/migrations/NNN-說明.sql，從 002 開始編號。
 // 新庫與舊庫走同一條路：先有第 1 版，再依序升級，所以不會出現兩種結構。
-export function openDb(path = 'bulletin.db', migrationsDir = MIGRATIONS_DIR): Db {
-  const db = new DatabaseSync(path);
-  db.exec('PRAGMA foreign_keys = ON');
-  if (!hasSchema(db)) {
-    db.exec(readFileSync(SCHEMA_PATH, 'utf8'));
-    db.exec('PRAGMA user_version = 1');
+export async function openDb(
+  location = 'file:bulletin.db',
+  migrationsDir = MIGRATIONS_DIR,
+  authToken?: string,
+): Promise<Db> {
+  const db = createClient({ url: toUrl(location), authToken });
+  try {
+    await db.execute('PRAGMA foreign_keys = ON');
+    if (!(await hasSchema(db))) {
+      await db.executeMultiple(readFileSync(SCHEMA_PATH, 'utf8'));
+      await db.execute('PRAGMA user_version = 1');
+    }
+    await migrate(db, migrationsDir);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
   }
-  migrate(db, migrationsDir);
-  return db;
 }
 
 // 每個升級檔包在一個交易裡，失敗就整個檔案退回，版本號也跟著退回。
-function migrate(db: Db, dir: string): void {
-  let version = Math.max(getUserVersion(db), 1);
+async function migrate(db: Db, dir: string): Promise<void> {
+  let version = Math.max(await getUserVersion(db), 1);
   const migrations = listMigrations(dir);
   const latest = migrations.at(-1)?.number ?? 1;
   if (version > latest) {
@@ -32,14 +48,16 @@ function migrate(db: Db, dir: string): void {
   }
   for (const { number, file } of migrations) {
     if (number <= version) continue;
-    db.exec('BEGIN');
+    const tx = await db.transaction('write');
     try {
-      db.exec(readFileSync(join(dir, file), 'utf8'));
-      db.exec(`PRAGMA user_version = ${number}`);
-      db.exec('COMMIT');
+      await tx.executeMultiple(readFileSync(join(dir, file), 'utf8'));
+      await tx.execute(`PRAGMA user_version = ${number}`);
+      await tx.commit();
     } catch (error) {
-      db.exec('ROLLBACK');
+      await tx.rollback();
       throw new Error(`升級檔 ${file} 執行失敗，已退回`, { cause: error });
+    } finally {
+      tx.close();
     }
     version = number;
   }
@@ -58,18 +76,35 @@ function listMigrations(dir: string): { number: number; file: string }[] {
   return migrations;
 }
 
-function getUserVersion(db: Db): number {
-  return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+async function getUserVersion(db: Db): Promise<number> {
+  return (await get<{ user_version: number }>(db, 'PRAGMA user_version'))?.user_version ?? 0;
 }
 
-function hasSchema(db: Db): boolean {
-  const row = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'item'")
-    .get();
+async function hasSchema(db: Db): Promise<boolean> {
+  const row = await get(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'item'");
   return row !== undefined;
 }
 
-// node:sqlite 只接受 null、數字、字串與 Uint8Array，布林值要自己轉。
+// 查詢結果轉成一般物件：回傳給前端或拿來比對時只需要欄位本身。
+export async function all<T>(db: Exec, sql: string, ...args: InValue[]): Promise<T[]> {
+  const { rows } = await db.execute({ sql, args });
+  return rows.map((row) => ({ ...row }) as T);
+}
+
+export async function get<T>(db: Exec, sql: string, ...args: InValue[]): Promise<T | undefined> {
+  return (await all<T>(db, sql, ...args))[0];
+}
+
+export async function run(
+  db: Exec,
+  sql: string,
+  ...args: InValue[]
+): Promise<{ changes: number; lastInsertRowid: number }> {
+  const result = await db.execute({ sql, args });
+  return { changes: result.rowsAffected, lastInsertRowid: Number(result.lastInsertRowid) };
+}
+
+// SQLite 沒有布林型別，存成 0 與 1。
 export function bool(value: boolean): number {
   return value ? 1 : 0;
 }

@@ -1,6 +1,6 @@
 // 把一週的資料排版成可列印的週報。輸出是 HTML，由瀏覽器列印成 PDF。
 // 這是資料的投影：這裡不讀取也不寫回任何狀態。
-import type { Db } from './db.ts';
+import { type Db, get } from './db.ts';
 import { PLACEHOLDERS, itemsForWeek, weekRow, type Item } from './repo.ts';
 import { addDays, formatDate, parseDate, type IsoDate } from './week.ts';
 
@@ -62,14 +62,23 @@ function renderSection(title: string, items: Item[]): string {
 }
 
 // masked 時只留區塊位置不給內容：團契端的預覽不該看到幹事貼上的財務資料。
-function renderPlaceholder(db: Db, sunday: IsoDate, block: string, title: string, masked: boolean): string {
+async function renderPlaceholder(
+  db: Db,
+  sunday: IsoDate,
+  block: string,
+  title: string,
+  masked: boolean,
+): Promise<string> {
   if (masked) {
     return `<section><h2>${escapeHtml(title)}</h2>
     <p class="empty">此區塊由幹事貼上，預覽不顯示內容。</p></section>`;
   }
-  const row = db
-    .prepare('SELECT image_data, text FROM placeholder WHERE sunday = ? AND block = ?')
-    .get(sunday, block) as { image_data: string | null; text: string | null } | undefined;
+  const row = await get<{ image_data: string | null; text: string | null }>(
+    db,
+    'SELECT image_data, text FROM placeholder WHERE sunday = ? AND block = ?',
+    sunday,
+    block,
+  );
 
   if (row?.image_data) {
     return `<section><h2>${escapeHtml(title)}</h2>
@@ -83,14 +92,14 @@ function renderPlaceholder(db: Db, sunday: IsoDate, block: string, title: string
     <p class="empty">此區塊由幹事貼上，尚未填寫。</p></section>`;
 }
 
-export function renderBulletin(
+export async function renderBulletin(
   db: Db,
   sunday: IsoDate,
   churchName: string,
   options: { maskPlaceholders?: boolean } = {},
-): string {
-  const week = weekRow(db, sunday);
-  const items = itemsForWeek(db, sunday);
+): Promise<string> {
+  const week = await weekRow(db, sunday);
+  const items = await itemsForWeek(db, sunday);
   const saturday = formatDate(addDays(parseDate(sunday), 6));
 
   const sections = SECTIONS.map(({ category, title }) =>
@@ -100,8 +109,12 @@ export function renderBulletin(
     ),
   ).join('');
 
-  const placeholders = PLACEHOLDERS.map(({ block, title }) =>
-    renderPlaceholder(db, sunday, block, title, options.maskPlaceholders ?? false),
+  const placeholders = (
+    await Promise.all(
+      PLACEHOLDERS.map(({ block, title }) =>
+        renderPlaceholder(db, sunday, block, title, options.maskPlaceholders ?? false),
+      ),
+    )
   ).join('');
 
   return `<!doctype html>

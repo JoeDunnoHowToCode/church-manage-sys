@@ -24,8 +24,8 @@ try {
   process.exit(1);
 }
 
-const db = openDb(DB_FILE);
-seedSample(db, new Date());
+const db = await openDb(DB_FILE);
+await seedSample(db, new Date());
 
 createServer(createApp(db)).listen(PORT, '127.0.0.1', () => {
   const sunday = formatDate(currentSunday(new Date()));

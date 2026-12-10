@@ -6,9 +6,9 @@ import { pushText } from './line.ts';
 import { listMembers, pendingUnits, refreshWindow, type Member } from './repo.ts';
 import { currentSunday, formatDate, rollingWindow, type IsoDate } from './week.ts';
 
-export function nudgeTargets(db: Db, sunday: IsoDate): Member[] {
-  const pending = new Set(pendingUnits(db, sunday).map((unit) => unit.id));
-  return listMembers(db).filter(
+export async function nudgeTargets(db: Db, sunday: IsoDate): Promise<Member[]> {
+  const pending = new Set((await pendingUnits(db, sunday)).map((unit) => unit.id));
+  return (await listMembers(db)).filter(
     (member) => member.unitId !== null && pending.has(member.unitId),
   );
 }
@@ -29,7 +29,7 @@ export async function runNudge(db: Db, sunday: IsoDate): Promise<{ sent: number;
   let sent = 0;
   let failed = 0;
 
-  for (const member of nudgeTargets(db, sunday)) {
+  for (const member of await nudgeTargets(db, sunday)) {
     try {
       await pushText(member.lineUserId, nudgeText(member, sunday, liffUrl));
       sent += 1;
@@ -44,8 +44,8 @@ export async function runNudge(db: Db, sunday: IsoDate): Promise<{ sent: number;
 
 if (import.meta.filename === process.argv[1]) {
   loadEnv();
-  const db = openDb(config.dbPath);
-  refreshWindow(db, rollingWindow(new Date()));
+  const db = await openDb(config.dbPath);
+  await refreshWindow(db, rollingWindow(new Date()));
   const sunday = process.argv[2] ?? formatDate(currentSunday(new Date()));
   const result = await runNudge(db, sunday);
   console.log(`${sunday} 催稿：送出 ${result.sent} 則，失敗 ${result.failed} 則`);
