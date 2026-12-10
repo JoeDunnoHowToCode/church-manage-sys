@@ -4,7 +4,6 @@ process.env.ADMIN_TOKEN = 'demo';
 process.env.LIFF_ID ??= 'demo';
 process.env.LINE_CHANNEL_ID ??= 'demo';
 process.env.CHURCH_NAME ??= '範例長老教會';
-process.env.SETTINGS_PATH = 'demo-settings.json';
 
 import { createServer } from 'node:http';
 import { rmSync } from 'node:fs';
@@ -18,7 +17,6 @@ const PORT = Number(process.env.DEMO_PORT ?? 3100);
 
 try {
   rmSync(DB_FILE, { force: true });
-  rmSync(process.env.SETTINGS_PATH, { force: true });
 } catch {
   console.error(`${DB_FILE} 正被另一個展示程式使用，請先關掉它再重新執行。`);
   process.exit(1);

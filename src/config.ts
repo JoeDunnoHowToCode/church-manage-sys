@@ -21,9 +21,6 @@ export const config = {
   get dbPath() {
     return process.env.DB_PATH ?? 'bulletin.db';
   },
-  get settingsPath() {
-    return process.env.SETTINGS_PATH ?? 'settings.json';
-  },
   get churchName() {
     return process.env.CHURCH_NAME ?? '教會';
   },

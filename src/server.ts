@@ -313,7 +313,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const window = rollingWindow(now);
         await repo.refreshWindow(db, window);
         // 跟補週一樣在進站時做，不另外開排程。
-        const settings = loadSettings(config.settingsPath);
+        const settings = await loadSettings(db);
         await repo.pruneSnapshots(db, settings.snapshotRetentionDays, now);
         const sunday = sundayParam(url, now);
         return json(res, 200, {
@@ -456,7 +456,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const body = await readJsonBody(req);
         const days = Number(body.days);
         if (!RETENTION_CHOICES.includes(days)) throw new HttpError(400, '保留期限只能是永不刪除、90、30 或 7 天');
-        saveSettings(config.settingsPath, { snapshotRetentionDays: days });
+        await saveSettings(db, { snapshotRetentionDays: days });
         return json(res, 200, { snapshotRetentionDays: days });
       }
 
@@ -527,7 +527,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 export async function start(): Promise<void> {
   loadEnv();
   const db = await openDb(config.dbPath);
-  loadSettings(config.settingsPath); // settings.json 壞掉時在啟動當下就停，不要等到幹事打開後台
+  await loadSettings(db); // 設定壞掉時在啟動當下就停，不要等到幹事打開後台
   await repo.refreshWindow(db, rollingWindow(new Date()));
   createServer(createApp(db)).listen(config.port, () => {
     console.log(`週報系統啟動於 http://localhost:${config.port}`);
