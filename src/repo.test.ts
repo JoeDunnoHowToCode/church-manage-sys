@@ -369,6 +369,18 @@ test('修改規則時間：已填主題、時間還是舊預設的場次跟著�
   assert.equal(after.topic, '詩歌分享');
 });
 
+test('修改規則時間：時間被個別改過的場次不動', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  const rule = (await activeRules(db))[0];
+  const special = (await itemsForWeek(db, '2026-08-16')).find((item) => item.ruleId === rule.id)!;
+  await updateItem(db, special.id, { eventTime: '19:00' }, ADMIN);
+
+  await updateRule(db, rule.id, { ...rule, defaultTime: '13:00' }, WINDOW, BEFORE_FIRST_DEADLINE);
+
+  assert.equal((await itemById(db, special.id))!.eventTime, '19:00');
+});
+
 test('停用單位時，它所有規則的未來空白場次一併刪除', async () => {
   const { db, youth } = await seeded();
   await syncSkeletons(db, WINDOW);
