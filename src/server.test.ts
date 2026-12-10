@@ -442,6 +442,28 @@ test('後台列出使用中的規則，停用規則後回傳清掉的空白場�
   assert.equal(after.some((rule: { id: number }) => rule.id === created.id), false);
 });
 
+test('後台帶 id 修改規則，列表反映新值；不存在的規則回 404', async () => {
+  const unit = await (await admin('/api/admin/unit', post({ name: '松年團契', category: 'fellowship' }))).json();
+  const created = await (
+    await admin('/api/admin/rule', post({ unitId: unit.id, rrule: 'FREQ=WEEKLY;BYDAY=TU', anchor: '2026-08-04', defaultTime: '09:30' }))
+  ).json();
+
+  const response = await admin(
+    '/api/admin/rule',
+    post({ id: created.id, rrule: 'FREQ=WEEKLY;BYDAY=TU', anchor: '2026-08-04', defaultTime: '10:00', defaultPlace: '副堂' }),
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.id, created.id);
+  assert.equal(result.stranded, 0);
+  const rule = (await (await admin('/api/admin/rules')).json()).rules.find((r: { id: number }) => r.id === created.id);
+  assert.equal(rule.defaultTime, '10:00');
+  assert.equal(rule.defaultPlace, '副堂');
+
+  const missing = await admin('/api/admin/rule', post({ id: 99999, rrule: 'FREQ=WEEKLY;BYDAY=TU', anchor: '2026-08-04' }));
+  assert.equal(missing.status, 404);
+});
+
 test('標記出刊後，可以打開當時存下的週報', async () => {
   await admin('/api/admin/item', post({ unitId: church, category: 'church', startSunday: '2026-09-06', endSunday: '2026-09-06', body: '九月份長執會' }));
 
