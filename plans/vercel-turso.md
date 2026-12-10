@@ -341,4 +341,6 @@
 | 版號改存 `schema_version` 表，舊庫讀 `user_version` 接續 | Turso 雲端不能寫 `user_version`；你本機已有的資料庫不必重建 |
 | 環境變數改名 `DATABASE_URL` | 現在不只是檔案路徑，也可能是 `libsql://` 網址 |
 | 催稿排程定在週四台北 10:00 | 截稿是週五 18:00，留一天半給團契回覆；階段 1 會改 |
+| `vercel.json` 設 `"framework": null` | 第一次預覽部署全部 500：Vercel 自動判斷成「Node」框架，拿 `src/server.ts` 當入口（`Invalid export found in module "/var/task/src/server.mjs"`）。設成 null（Other）後改照 `api/` 建函式 |
+| `LINE_CHANNEL_ACCESS_TOKEN` 只放 Production 環境 | 預覽版拿不到推播權杖，程式有錯也不會推給真人 |
 | 部署驗證不推播給任何人 | 預覽環境的資料庫沒有綁定成員，對真人發送是門檻項目 |
