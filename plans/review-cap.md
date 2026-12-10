@@ -110,7 +110,12 @@
 
 ### 5.2 在 GitHub 上實測（開 PR 之後）
 
-- [ ] 開 PR 時審查照常跑（第 1 次） -> verify: `gh run list --workflow claude-review.yml --branch ci/review-cap`
+- [x] 開 PR 時審查照常跑（第 1 次） -> verify: `gh run list --workflow claude-review.yml --branch ci/review-cap`
+  ```
+  執行 48573980633（3fe2277，opened）：
+  數審查次數 → opened：之前已審查 0 次
+  Claude 審查有跑，結果 FAIL：唯一一項是 5.2 第二條還沒驗證（scope）
+  ```
 - [ ] 再 push 一個 commit，審查自動重跑，「數次數」那步寫出之前 1 次 -> verify: 同上，加上該次執行的紀錄
 
 上限那一條（第 4 次不跑）只用 5.1 的單元測試驗證：在 GitHub 上實測要再多花 2 次審查。
