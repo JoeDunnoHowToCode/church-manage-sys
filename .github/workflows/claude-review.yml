@@ -1,16 +1,19 @@
-# Claude 審查：PR 開啟或標記 ready for review 時跑一次，draft 不跑。
+# Claude 審查：PR 開啟、重新開啟、標記 ready for review、推新 commit 時跑，draft 不跑。
+# 推新 commit 觸發的自動重審，每個 PR 最多到第 3 次（開啟那次算第 1 次），規則在 scripts/review-budget.ts。
+# 到上限時這個檢查失敗；要再審就切草稿再切回 ready for review（人要求的重審不受上限限制）。
 # 結論是 FAIL 就讓這個檢查失敗，master 的分支保護會擋住 merge。
 # 費用上限：--max-turns、timeout-minutes、concurrency，加上 Claude Console 的 workspace 花費上限。
 name: claude-review
 
 on:
   pull_request:
-    types: [opened, ready_for_review, reopened]
+    types: [opened, ready_for_review, reopened, synchronize]
 
 permissions:
   contents: read
   pull-requests: write  # 只用來貼審查結果的留言
   issues: read
+  actions: read  # 數這個 PR 之前跑過幾次審查
 
 concurrency:
   group: claude-review-${{ github.event.pull_request.number }}
@@ -25,8 +28,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"  # 直接執行 .ts 需要新版 Node
+      - name: 數審查次數，決定這次要不要呼叫 Claude
+        id: budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/review-budget.ts
       - name: Claude 審查
         id: review
+        if: steps.budget.outputs.run == 'true'
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # v1.0.290
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,7 +70,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OUTPUT: ${{ steps.review.outputs.structured_output }}  # 用 env 傳，避免 Claude 的文字被當成指令執行
           PR: ${{ github.event.pull_request.number }}
+          BUDGET_RUN: ${{ steps.budget.outputs.run }}
+          BUDGET_REASON: ${{ steps.budget.outputs.reason }}
         run: |
+          if [ "$BUDGET_RUN" = "false" ]; then
+            echo "::error::$BUDGET_REASON"
+            exit 1
+          fi
           if [ -z "$OUTPUT" ]; then
             echo "::error::Claude 審查沒有產生結果（API 錯誤或逾時），請到 Actions 按 Re-run"
             exit 1
