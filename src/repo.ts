@@ -178,6 +178,11 @@ export async function updateRule(
   at = new Date(),
 ): Promise<RuleUpdate | null> {
   return inTransaction(db, async (tx) => {
+    const before = await get<{ defaultTime: string | null; defaultPlace: string | null }>(
+      tx,
+      'SELECT default_time AS defaultTime, default_place AS defaultPlace FROM rule WHERE id = ?',
+      id,
+    );
     await run(
       tx,
       'UPDATE rule SET rrule = ?, anchor = ?, default_time = ?, default_place = ? WHERE id = ?',
@@ -188,6 +193,17 @@ export async function updateRule(
       id,
     );
     const removed = await removeUntouchedSkeletons(tx, id, at);
+    // 有人填過的場次：時間、地點還是舊預設就換成新的；個別改過的是特例，不動。
+    const filled = await all<{ id: number; sunday: IsoDate }>(
+      tx,
+      'SELECT id, start_sunday AS sunday FROM item WHERE rule_id = ?',
+      id,
+    );
+    for (const item of filled) {
+      if (await isLocked(tx, item.sunday, at)) continue;
+      await run(tx, 'UPDATE item SET event_time = ? WHERE id = ? AND event_time IS ?', fields.defaultTime, item.id, before!.defaultTime);
+      await run(tx, 'UPDATE item SET place = ? WHERE id = ? AND place IS ?', fields.defaultPlace, item.id, before!.defaultPlace);
+    }
     return { removed, added: await syncSkeletons(tx, window) };
   });
 }
