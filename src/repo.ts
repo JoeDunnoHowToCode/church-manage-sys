@@ -2,7 +2,7 @@
 import type { Transaction } from '@libsql/client';
 import { type Db, type Exec, all, bool, get, now, run } from './db.ts';
 import { TAIPEI_OFFSET_MS, addDays, deadlineFor, formatDate, isoWeek, parseDate, taipeiDate, type IsoDate } from './week.ts';
-import { expandAll, type Rule } from './skeleton.ts';
+import { expand, expandAll, type Rule } from './skeleton.ts';
 import { occasionFor } from './calendar.ts';
 
 export interface Unit {
@@ -167,6 +167,7 @@ export type RuleFields = Pick<Rule, 'rrule' | 'anchor' | 'defaultTime' | 'defaul
 export interface RuleUpdate {
   removed: number; // 刪掉的空白場次
   added: number; // 照新規則產生的場次
+  stranded: number; // 已有人填內容、但日期不在新週期上的場次，留給幹事處理
 }
 
 // 修改規則，並重整還沒截稿的場次：沒人動過的空白場次刪掉，再照新規則重新產生。
@@ -193,18 +194,25 @@ export async function updateRule(
       id,
     );
     const removed = await removeUntouchedSkeletons(tx, id, at);
+    // 已截稿或已出刊的週一律不動，所以只在還沒截稿的週裡重新產生。
+    const open: Date[] = [];
+    for (const sunday of window) if (!(await isLocked(tx, formatDate(sunday), at))) open.push(sunday);
+    const rule = (await activeRules(tx)).find((r) => r.id === id)!;
+    const scheduled = new Set(expand(rule, open).map((s) => s.eventDate));
     // 有人填過的場次：時間、地點還是舊預設就換成新的；個別改過的是特例，不動。
-    const filled = await all<{ id: number; sunday: IsoDate }>(
+    const filled = await all<{ id: number; sunday: IsoDate; eventDate: IsoDate }>(
       tx,
-      'SELECT id, start_sunday AS sunday FROM item WHERE rule_id = ?',
+      'SELECT id, start_sunday AS sunday, event_date AS eventDate FROM item WHERE rule_id = ?',
       id,
     );
+    let stranded = 0;
     for (const item of filled) {
       if (await isLocked(tx, item.sunday, at)) continue;
+      if (!scheduled.has(item.eventDate)) stranded += 1;
       await run(tx, 'UPDATE item SET event_time = ? WHERE id = ? AND event_time IS ?', fields.defaultTime, item.id, before!.defaultTime);
       await run(tx, 'UPDATE item SET place = ? WHERE id = ? AND place IS ?', fields.defaultPlace, item.id, before!.defaultPlace);
     }
-    return { removed, added: await syncSkeletons(tx, window) };
+    return { removed, added: await syncSkeletons(tx, open), stranded };
   });
 }
 
