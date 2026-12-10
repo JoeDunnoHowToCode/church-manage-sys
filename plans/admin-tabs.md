@@ -149,7 +149,11 @@ ok 9 - 重新開放與節期收在「本週調整」裡，預設是收起來的
 > tsc   （沒有錯誤）
 ```
 
-- [ ] 截圖存到 `screenshots/pr-<編號>/`（四個分頁各一張） -> verify: `ls screenshots/pr-<編號>/`
+- [x] 截圖存到 `screenshots/pr-9/`（四個分頁各一張） -> verify: `ls screenshots/pr-9/`
+
+```
+01-week.png  02-content.png  03-setup.png  04-settings.png
+```
 
 ## 5. Claude 自行決定
 
