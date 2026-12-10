@@ -116,7 +116,12 @@
   數審查次數 → opened：之前已審查 0 次
   Claude 審查有跑，結果 FAIL：唯一一項是 5.2 第二條還沒驗證（scope）
   ```
-- [ ] 再 push 一個 commit，審查自動重跑，「數次數」那步寫出之前 1 次 -> verify: 同上，加上該次執行的紀錄
+- [x] 再 push 一個 commit，審查自動重跑，「數次數」那步寫出之前 1 次 -> verify: 同上，加上該次執行的紀錄
+  ```
+  執行 48574234372（b9d6b35，event=pull_request，action=synchronize）：
+  數審查次數 → synchronize：之前已審查 1 次
+  Claude 審查有跑（第 2 次），結果 FAIL：只指出這一條還沒打勾
+  ```
 
 上限那一條（第 4 次不跑）只用 5.1 的單元測試驗證：在 GitHub 上實測要再多花 2 次審查。
 
