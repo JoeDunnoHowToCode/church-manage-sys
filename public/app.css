@@ -150,6 +150,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .admin .pill { font-size: 12px; padding: 2px 8px; border: 1px solid currentColor; }
 .admin .pill.warn { color: var(--danger); }
 .admin .pill.ok { color: #2c5e44; }
+/* 按鈕三級：primary 實心＝主要、ghost 外框＝次要、quiet 純文字＝不常用。 */
+.admin button.quiet { background: transparent; color: var(--accent); border-color: transparent; padding: 6px 8px; min-height: 0; text-decoration: underline; text-underline-offset: 3px; }
 
 /* 團契端的新增表單與預覽。 */
 .add-form { border-top: 1px dashed var(--rule); margin-top: 12px; padding-top: 12px; }
