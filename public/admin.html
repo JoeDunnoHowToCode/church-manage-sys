@@ -6,34 +6,55 @@
 <title>幹事後台</title>
 <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-<div class="admin" style="padding: 16px">
-<header class="bar" style="margin: -16px -16px 16px">
-  <strong>幹事後台</strong>
-  <span id="headline" class="muted"></span>
-  <label>週報主日 <select id="pick"></select></label>
-  <button type="button" class="quiet" id="reload">重新整理</button>
+<body class="admin-page">
+<header class="admin-top">
+  <div class="admin-top-line">
+    <strong>幹事後台</strong>
+    <span id="headline"></span>
+    <span class="spacer"></span>
+    <label>週報主日 <select id="pick"></select></label>
+    <button type="button" class="quiet" id="reload">重新整理</button>
+  </div>
   <nav class="tabs" role="tablist">
-    <a role="tab" href="#week">本週</a>
+    <a role="tab" href="#week">本週<span id="tab-badge" class="badge" hidden></span></a>
     <a role="tab" href="#content">週報內容</a>
     <a role="tab" href="#setup">單位與成員</a>
     <a role="tab" href="#settings">設定</a>
   </nav>
 </header>
+<div class="admin">
 
 <p id="error" class="error" hidden></p>
 <p id="notice" class="done" hidden></p>
 
 <section id="tab-week" role="tabpanel">
-<div class="row">
+<div class="card actionbar">
+  <span id="state" class="pill"></span>
+  <span id="status"></span>
+  <span class="spacer"></span>
   <button type="button" class="ghost" id="open">預覽列印</button>
   <button type="button" class="ghost" id="open-printed" hidden>看已出刊版本</button>
-  <button type="button" class="primary" id="generate" style="width:auto">標記已出刊</button>
+  <button type="button" class="primary" id="generate">標記已出刊</button>
 </div>
 
-<h2>本週狀態</h2>
-<p id="status"></p>
-<details class="fold">
+<div class="stats">
+  <div class="stat"><b id="stat-pending"></b><span>單位尚未確認</span></div>
+  <div class="stat"><b id="stat-changed"></b><span>上次出刊後團契改過</span></div>
+  <div class="stat"><b id="stat-fill"></b><span>幹事代填率（本週，目標低於 50%）</span></div>
+</div>
+
+<div class="card">
+<h2>尚未確認的單位</h2>
+<div id="pending"></div>
+</div>
+
+<div class="card">
+<h2>上次出刊後團契改過的項目</h2>
+<table><thead><tr><th>單位</th><th>分類</th><th>日期</th><th>內容</th><th>更新時間</th></tr></thead>
+<tbody id="changed"></tbody></table>
+</div>
+
+<details class="card fold">
 <summary>本週調整：重新開放給團契修改、節期</summary>
 <div class="row">
   <label>重新開放到 <input type="datetime-local" id="reopen-at"></label>
@@ -44,21 +65,17 @@
   <button type="button" class="ghost" id="save-occasion">儲存節期</button>
 </div>
 </details>
-<p id="fill-rate"></p>
-
-<h2>尚未確認的單位</h2>
-<div id="pending"></div>
-
-<h2>上次出刊後團契改過的項目</h2>
-<table><thead><tr><th>單位</th><th>分類</th><th>日期</th><th>內容</th><th>更新時間</th></tr></thead>
-<tbody id="changed"></tbody></table>
+<p id="fill-rate" class="muted"></p>
 </section>
 
 <section id="tab-content" role="tabpanel">
+<div class="card">
 <h2>本週全部項目</h2>
 <table><thead><tr><th>單位</th><th>分類</th><th>日期</th><th>內容</th><th>刊登</th><th></th></tr></thead>
 <tbody id="items"></tbody></table>
+</div>
 
+<div class="card">
 <h2 id="form-title">新增項目</h2>
 <form id="item-form">
   <div class="row">
@@ -82,17 +99,21 @@
     </div>
   </div>
   <div class="row">
-    <button type="submit" class="primary" style="width:auto" id="f-submit">新增</button>
+    <button type="submit" class="primary" id="f-submit">新增</button>
     <button type="button" class="ghost" id="f-cancel" hidden>取消編輯</button>
   </div>
 </form>
+</div>
 
+<div class="card">
 <h2>佔位區塊</h2>
 <p class="muted">不進系統的區塊。可以貼一段文字，或上傳一張 PNG、JPEG、WebP 圖片（2.5 MB 以內）。</p>
 <div id="placeholders"></div>
+</div>
 </section>
 
 <section id="tab-setup" role="tabpanel">
+<div class="card">
 <h2>單位</h2>
 <div class="row">
   <label>名稱 <input id="unit-name" placeholder="例：少年團契"></label>
@@ -106,7 +127,9 @@
   <button type="button" class="ghost" id="add-unit">新增單位</button>
 </div>
 <table><thead><tr><th>ID</th><th>名稱</th><th>分類</th><th></th></tr></thead><tbody id="units"></tbody></table>
+</div>
 
+<div class="card">
 <h2>成員綁定</h2>
 <p class="muted">請對方先開啟 LIFF 頁面，畫面會顯示一串 U 開頭的代碼，貼到這裡。</p>
 <div class="row">
@@ -123,9 +146,11 @@
   <button type="button" class="ghost" id="add-member">綁定</button>
 </div>
 <table><thead><tr><th>ID</th><th>名稱</th><th>單位</th><th>角色</th><th></th></tr></thead><tbody id="members"></tbody></table>
+</div>
 </section>
 
 <section id="tab-settings" role="tabpanel">
+<div class="card">
 <h2>重複規則</h2>
 <p class="muted">規則只產生日期、時間、地點，主題與主理由各單位自己填。</p>
 <div class="row">
@@ -148,7 +173,9 @@
   <button type="button" class="ghost" id="add-rule">新增規則</button>
 </div>
 <table><thead><tr><th>ID</th><th>單位</th><th>週期</th><th>時間</th><th>地點</th><th></th></tr></thead><tbody id="rules"></tbody></table>
+</div>
 
+<div class="card">
 <h2>出刊版本保留</h2>
 <div class="row">
   <label>保留期限
@@ -161,11 +188,14 @@
   </label>
 </div>
 <p class="muted">超過期限的出刊版本會在打開後台時刪除。刪掉的只有當初印出的那一份，週報資料還在，「預覽列印」照樣打得開，但內容可能已經被改過。</p>
+</div>
 
+<div class="card">
 <h2>資料匯出</h2>
 <div class="row">
   <button type="button" class="quiet" id="csv">匯出 CSV</button>
   <button type="button" class="quiet" id="dump">全庫備份</button>
+</div>
 </div>
 </section>
 
@@ -263,12 +293,16 @@ function weekOptions(extra = []) {
 function renderStatus() {
   const week = review.week;
   const printed = week && week.generated_at ? '，上次出刊 ' + taipei(week.generated_at) : '';
-  let state = review.locked ? (printed ? '已出刊' : '已截稿') : (printed ? '重新開放中' : '開放中');
-  state += printed;
+  const state = review.locked ? (printed ? '已出刊' : '已截稿') : (printed ? '重新開放中' : '開放中');
   $('headline').textContent = week ? '第 ' + week.seq + ' 週' + (week.occasion ? '　' + week.occasion : '') : '';
+  $('state').textContent = state;
+  $('state').className = review.locked ? 'pill' : 'pill ok';
+  $('state').hidden = !week;
   $('status').textContent = week
-    ? '截稿：' + week.deadline_at.replace('T', ' ') + '（台灣時間）　狀態：' + state
+    ? '截稿 ' + week.deadline_at.replace('T', ' ') + '（台灣時間）' + printed
     : '這一週還沒建立。';
+  $('stat-changed').textContent = String(review.changed.length);
+  $('stat-fill').textContent = review.fillRate.week.rate === null ? '—' : Math.round(review.fillRate.week.rate * 100) + '%';
   $('reopen-at').value = week ? week.deadline_at : '';
   $('occasion').value = week && week.occasion ? week.occasion : '';
   $('open-printed').hidden = !review.hasSnapshot;
@@ -281,6 +315,9 @@ function renderStatus() {
 function renderPending() {
   const host = $('pending');
   host.textContent = '';
+  $('stat-pending').textContent = String(review.pending.length);
+  $('tab-badge').textContent = String(review.pending.length);
+  $('tab-badge').hidden = review.pending.length === 0;
   if (review.pending.length === 0) {
     host.append(el('span', { class: 'pill ok', text: '全部單位都已確認' }));
     return;
@@ -560,6 +597,20 @@ on('add-rule', async () => {
   notify('新增規則，產生了 ' + result.skeletonsAdded + ' 筆骨架');
   await load();
 });
+
+// 分頁：網址的 # 記住目前在哪一頁，重新整理也停在同一頁；沒有或不認得就回到「本週」。
+// 分頁區塊的 id 是 tab-week，和 #week 不同名，瀏覽器才不會自動捲到區塊、把頂列捲走。
+const TABS = ['week', 'content', 'setup', 'settings'];
+function showTab() {
+  const hash = location.hash.slice(1);
+  const current = TABS.includes(hash) ? hash : 'week';
+  for (const name of TABS) {
+    $(`tab-${name}`).hidden = name !== current;
+    document.querySelector('[role="tab"][href="#' + name + '"]').setAttribute('aria-selected', String(name === current));
+  }
+}
+window.addEventListener('hashchange', showTab);
+showTab();
 
 if (!token) show('網址缺少 token，請用 /admin?token=... 開啟');
 else load();
