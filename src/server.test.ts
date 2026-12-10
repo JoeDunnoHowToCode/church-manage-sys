@@ -3,6 +3,7 @@ process.env.ADMIN_TOKEN = 'test-admin-token';
 process.env.LIFF_ID = 'test-liff-id';
 process.env.LINE_CHANNEL_ID = 'test-channel';
 process.env.CHURCH_NAME = '範例長老教會';
+process.env.CRON_SECRET = 'test-cron-secret';
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +14,7 @@ import { ADMIN, addItem, addMember, addRule, addUnit, itemById, itemsForWeek, re
 import { parseDate, rollingWindow } from './week.ts';
 import { renderBulletin } from './render.ts';
 import { loadSettings } from './settings.ts';
+import { nudgeTargets } from './nudge.ts';
 
 const ADMIN_TOKEN = 'test-admin-token';
 
@@ -27,6 +29,8 @@ let server: Server;
 let base: string;
 let youth: number;
 let church: number;
+// 推播換成記錄下來，不會真的送到 LINE。
+const pushed: string[] = [];
 
 before(async () => {
   db = await openDb(':memory:');
@@ -57,7 +61,10 @@ before(async () => {
     if (token === 'expired') throw new Error('expired');
     return { userId: token, displayName: null };
   };
-  server = createServer(createApp(db, { verify, clock: () => clock }));
+  const push = async (userId: string) => {
+    pushed.push(userId);
+  };
+  server = createServer(createApp(db, { verify, clock: () => clock, push }));
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const address = server.address();
   base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
@@ -488,4 +495,17 @@ test('幹事載入後台時清掉過期的快照，週報資料仍在，即時�
   } finally {
     await admin('/api/admin/setting/snapshot-retention', post({ days: 0 }));
   }
+});
+
+const cron = (authorization?: string) =>
+  fetch(base + '/api/cron/nudge', authorization ? { headers: { Authorization: authorization } } : {});
+
+test('排程催稿沒帶或帶錯權杖時回 401，不推播', async () => {
+  pushed.length = 0;
+
+  assert.equal((await cron()).status, 401);
+  assert.equal((await cron('Bearer wrong-secret')).status, 401);
+  assert.equal((await asMember('Uyouth', '/api/cron/nudge')).status, 401);
+
+  assert.deepEqual(pushed, []);
 });
