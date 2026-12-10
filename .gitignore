@@ -3,3 +3,4 @@ node_modules/
 *.db-journal
 dist/
 .env
+.env.turso
