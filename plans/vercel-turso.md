@@ -271,8 +271,21 @@
 ### 5.6 部署驗證（Vercel 預覽網址＋你的 Turso 資料庫）
 
 - [ ] 建置成功，`.ts` 的 import 與 `libsql` 原生套件都能運作 -> verify: Vercel 部署紀錄＋`curl -sI https://<預覽網址>/liff`
-- [ ] 第一次開啟時在 Turso 上建好所有資料表，`schema_version` 等於最新編號 -> verify: `turso db shell <資料庫> "SELECT version FROM schema_version"`
-- [ ] Turso 上外鍵檢查有作用：寫入不存在的單位會被拒絕 -> verify: `node scripts/check-turso.ts`（讀環境變數連線，只在一個交易裡試寫後退回）
+- [x] 第一次開啟時在 Turso 上建好所有資料表，`schema_version` 等於最新編號 -> verify: `turso db shell <資料庫> "SELECT version FROM schema_version"`
+  ```
+  schema_version 4
+  tables bulletin_snapshot confirmation item member placeholder rule schema_version setting unit week
+  member rows 0
+  （2026-12-10 在本機用 node --env-file=.env.turso 第一次連上時建立，不是 Vercel 第一次開啟時；
+   走的是同一個 openDb。查詢用 @libsql/client 直接讀，不是 turso db shell）
+  ```
+- [x] Turso 上外鍵檢查有作用：寫入不存在的單位會被拒絕 -> verify: `node scripts/check-turso.ts`（讀環境變數連線，只在一個交易裡試寫後退回）
+  ```
+  $ node --env-file=.env.turso scripts/check-turso.ts
+  外鍵檢查有作用：違反外鍵的資料被擋下
+  exit 0
+  Turso 回的錯誤：SQLITE_CONSTRAINT: FOREIGN KEY constraint failed；試寫後 member 仍是 0 筆
+  ```
   腳本本身已用測試確認判斷正確（部署前）：
   ```
   ok 1 - 外鍵檢查有作用時回傳 true，試寫的資料退回不留下
