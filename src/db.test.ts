@@ -47,6 +47,27 @@ test('已有資料表但版本號為 0 的舊資料庫視為第 1 版，從 002 
   );
 });
 
+test('只有 user_version 的舊庫從下一號接著升級，舊的升級檔不重跑，資料保留', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'db-')), 'v3.db');
+  const two = {
+    '002-add-note.sql': 'ALTER TABLE unit ADD COLUMN note TEXT;',
+    '003-add-color.sql': 'ALTER TABLE unit ADD COLUMN color TEXT;',
+  };
+  const old = await openDb(file, migrationsDir(two));
+  await run(old, "INSERT INTO unit (name, category) VALUES ('青年團契', 'fellowship')");
+  await run(old, 'DROP TABLE schema_version');
+  await run(old, 'PRAGMA user_version = 3');
+  old.close();
+
+  const db = await openDb(file, migrationsDir({ ...two, '004-add-size.sql': 'ALTER TABLE unit ADD COLUMN size INTEGER;' }));
+
+  assert.equal(await schemaVersion(db), 4);
+  assert.deepEqual(
+    { ...(await get<object>(db, 'SELECT name, size FROM unit')) },
+    { name: '青年團契', size: null },
+  );
+});
+
 test('升級檔執行失敗時整個檔案退回，版本號不變', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'db-')), 'broken.db');
   const broken = migrationsDir({
