@@ -75,12 +75,38 @@
 
 ### 5.1 純函式（`scripts/review-budget.test.ts`）
 
-- [ ] 開啟 PR（`opened`，之前 0 次）要跑 -> verify: `node --test scripts/review-budget.test.ts`
-- [ ] push 新 commit、之前審過 2 次，要跑 -> verify: `node --test scripts/review-budget.test.ts`
-- [ ] push 新 commit、之前審過 3 次，不跑，原因寫出上限與怎麼手動重審 -> verify: `node --test scripts/review-budget.test.ts`
-- [ ] 切草稿再切回來（`ready_for_review`）、之前已經 5 次，照樣要跑 -> verify: `node --test scripts/review-budget.test.ts`
-- [ ] 數次數只算這個 PR、跑完的（成功或失敗），排除被取消的與目前這次 -> verify: `node --test scripts/review-budget.test.ts`
-- [ ] 全部測試與型別檢查通過 -> verify: `npm test && npm run typecheck`
+- [x] 開啟 PR（`opened`，之前 0 次）要跑 -> verify: `node --test scripts/review-budget.test.ts`
+  ```
+  RED：SyntaxError ... does not provide an export named 'shouldReview'
+  GREEN：ok 1 - 開啟 PR 時，之前沒審過，要跑
+  ```
+- [x] push 新 commit、之前審過 2 次，要跑 -> verify: `node --test scripts/review-budget.test.ts`
+  ```
+  ok 3 - push 新 commit 時，之前審過 2 次，第 3 次要跑
+  （第一次就通過；暫時改成 >= LIMIT - 1 時 not ok 3）
+  ```
+- [x] push 新 commit、之前審過 3 次，不跑，原因寫出上限與怎麼手動重審 -> verify: `node --test scripts/review-budget.test.ts`
+  ```
+  RED：true !== false
+  GREEN：ok 2 - push 新 commit 時，之前已審過 3 次，不跑，原因寫出上限與怎麼手動重審
+  ```
+- [x] 切草稿再切回來（`ready_for_review`）、之前已經 5 次，照樣要跑 -> verify: `node --test scripts/review-budget.test.ts`
+  ```
+  RED：false !== true
+  GREEN：ok 4 - 切草稿再切回可審查時，之前已審過 5 次，照樣要跑
+  ```
+- [x] 數次數只算這個 PR、跑完的（成功或失敗），排除被取消的與目前這次 -> verify: `node --test scripts/review-budget.test.ts`
+  ```
+  RED：SyntaxError ... does not provide an export named 'countPriorReviews'
+  GREEN：ok 5 - 數次數只算這個 PR 跑完的（成功或失敗），排除被取消的、別的 PR 和目前這次
+  本機用真實紀錄試跑 main()：PR #7（跑完 3 次）→ run=false；PR #9（跑完 2 次）→ run=true
+  ```
+- [x] 全部測試與型別檢查通過 -> verify: `npm test && npm run typecheck`
+  ```
+  # pass 147
+  # fail 0
+  npm run typecheck：tsc 無錯誤
+  ```
 
 ### 5.2 在 GitHub 上實測（開 PR 之後）
 
