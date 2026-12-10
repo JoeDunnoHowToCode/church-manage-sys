@@ -76,3 +76,13 @@ test('主日選單與重新整理在頂列，切到哪個分頁都看得到', ()
   const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
   for (const id of ['pick', 'reload']) assert.ok(header.includes(`id="${id}"`), `${id} 要在 <header> 裡`);
 });
+
+test('重新開放與節期收在「本週調整」裡，預設是收起來的', () => {
+  const week = panel('week');
+  const start = week.indexOf('<details');
+  assert.notEqual(start, -1, '「本週」分頁要有 <details>');
+  const details = week.slice(start, week.indexOf('</details>', start));
+  assert.doesNotMatch(details.slice(0, details.indexOf('>')), /\bopen\b/, '預設要收起來');
+  assert.match(details, /<summary>本週調整/);
+  for (const id of ['reopen-at', 'reopen', 'occasion', 'save-occasion']) assert.ok(details.includes(`id="${id}"`), `${id} 要在本週調整裡`);
+});
