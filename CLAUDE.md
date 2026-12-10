@@ -1,6 +1,6 @@
 # 教會週報系統
 
-各團契用 LINE（LIFF）填寫每週週報內容，幹事在管理頁審閱、產生並出刊週報。Node 直接執行 TypeScript，資料庫用內建的 `node:sqlite`。
+各團契用 LINE（LIFF）填寫每週週報內容，幹事在管理頁審閱、產生並出刊週報。Node 直接執行 TypeScript，資料庫是 SQLite，透過 `@libsql/client` 連線：本機用檔案（`file:bulletin.db`），正式環境用 Turso。
 
 ## Agent 工作流程（2026-12-09 起，見 plans/agent-workflow.md）
 
