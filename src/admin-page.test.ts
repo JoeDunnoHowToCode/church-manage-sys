@@ -45,3 +45,7 @@ function assertInPanel(name: string, ids: string[]) {
 test('「本週」分頁放出刊、預覽、狀態、未確認單位、改過項目、重新開放、節期', () => {
   assertInPanel('week', ['generate', 'open', 'open-printed', 'status', 'fill-rate', 'pending', 'changed', 'reopen-at', 'reopen', 'occasion', 'save-occasion']);
 });
+
+test('「週報內容」分頁放項目表格、新增表單、佔位區塊', () => {
+  assertInPanel('content', ['items', 'form-title', 'item-form', 'placeholders']);
+});
