@@ -1,6 +1,6 @@
 # 計畫：重複規則可以編輯
 
-狀態：**已核准（2026-12-10，「Approve, start」），進行中**
+狀態：**已核准（2026-12-10，「Approve, start」），實作完成，PR 等你審閱**
 建立日期：2026-12-10　｜　issue #14　｜　分支：`feat/rule-edit`（從 `master` 開）
 軌道：一般功能（Gate 1–3）。改 API 和後台畫面，不改資料庫結構。
 
@@ -72,14 +72,56 @@
 
 ## 4. 檢查清單
 
-- [ ] 改時間：未截稿空白場次換新時間，已截稿不變 -> verify: `node --test src/repo.test.ts`
-- [ ] 已填主題、時間是舊預設：時間更新、主題保留 -> verify: `node --test src/repo.test.ts`
-- [ ] 時間個別改過的場次不動 -> verify: `node --test src/repo.test.ts`
-- [ ] 週六改週日：空白週六刪除、週日產生、已填週六留著且 stranded=1 -> verify: `node --test src/repo.test.ts`
-- [ ] 不存在的規則回傳 null -> verify: `node --test src/repo.test.ts`
-- [ ] API 帶 id 修改成功、不存在回 404 -> verify: `node --test src/server.test.ts`
-- [ ] 後台編輯流程：按編輯 → 改時間 → 儲存 → 列表顯示新時間 -> verify: `npm run demo` 後在瀏覽器操作並截圖
-- [ ] 全部測試與型別檢查通過 -> verify: `npm test && npm run typecheck`
+- [x] 改時間：未截稿空白場次換新時間，已截稿不變 -> verify: `node --test src/repo.test.ts`
+  ```
+  node --test src/repo.test.ts
+  ok 29 - 修改規則時間：未截稿的空白場次換成新時間，已截稿的週不變
+  # pass 39
+  # fail 0
+  ```
+- [x] 已填主題、時間是舊預設：時間更新、主題保留 -> verify: `node --test src/repo.test.ts`
+  ```
+  ok 30 - 修改規則時間：已填主題、時間還是舊預設的場次跟著改，主題保留
+  ```
+- [x] 時間個別改過的場次不動 -> verify: `node --test src/repo.test.ts`
+  ```
+  ok 31 - 修改規則時間：時間被個別改過的場次不動
+  （前一片的實作已做到，一寫就通過；拿掉 `event_time IS 舊預設` 時失敗：expected '19:00'，actual '13:00'）
+  ```
+- [x] 週六改週日：空白週六刪除、週日產生、已填週六留著且 stranded=1 -> verify: `node --test src/repo.test.ts`
+  ```
+  ok 32 - 規則從週日改成週六：空白週日刪掉、產生週六場次，已填的週日留著並計入 stranded，已出刊的週不加
+  （實際測的是週日改週六，方向相反，涵蓋的情況相同）
+  ```
+- [x] 不存在的規則回傳 null -> verify: `node --test src/repo.test.ts`
+  ```
+  ok 33 - 修改不存在的規則回傳 null，什麼都不改
+  ```
+- [x] API 帶 id 修改成功、不存在回 404 -> verify: `node --test src/server.test.ts`
+  ```
+  node --test src/server.test.ts
+  ok 38 - 後台帶 id 修改規則，列表反映新值；不存在的規則回 404
+  # pass 46
+  # fail 0
+  ```
+- [x] 後台編輯流程：按編輯 → 改時間 → 儲存 → 列表顯示新時間 -> verify: `npm run demo` 後在瀏覽器操作並截圖
+  ```
+  npm run demo，http://localhost:3100/admin?token=demo#settings：
+  聖歌隊（每週六 20:30 副堂）按編輯 → 單位鎖住、表單填入原值、按鈕變「儲存修改」＋「取消」
+  改 20:00 存檔 → 「已修改規則：重新產生 12 筆、移除 12 筆空白場次」，列表顯示 20:00
+  已填主題「練唱」的 12/19 場次：20:00，主題保留
+  改成每週日 → 「…有 1 場已填內容的聚會不在新週期上，沒有刪除…」
+  按取消 → 按鈕回到「新增規則」、單位解鎖、時間地點清空
+  截圖：screenshots/pr-15/01-edit-mode.jpg、02-saved-with-stranded.jpg
+  ```
+- [x] 全部測試與型別檢查通過 -> verify: `npm test && npm run typecheck`
+  ```
+  npm test
+  # tests 171
+  # pass 171
+  # fail 0
+  npm run typecheck → 無錯誤
+  ```
 
 ## 5. Claude 自行決定
 
