@@ -24,14 +24,18 @@ export function nudgeText(member: Member, sunday: IsoDate, liffUrl: string): str
   ].join('\n');
 }
 
-export async function runNudge(db: Db, sunday: IsoDate): Promise<{ sent: number; failed: number }> {
+export async function runNudge(
+  db: Db,
+  sunday: IsoDate,
+  push = pushText,
+): Promise<{ sent: number; failed: number }> {
   const liffUrl = `https://liff.line.me/${config.liffId}`;
   let sent = 0;
   let failed = 0;
 
   for (const member of await nudgeTargets(db, sunday)) {
     try {
-      await pushText(member.lineUserId, nudgeText(member, sunday, liffUrl));
+      await push(member.lineUserId, nudgeText(member, sunday, liffUrl));
       sent += 1;
     } catch (error) {
       // 一個人推不出去不該中斷其他人的通知。

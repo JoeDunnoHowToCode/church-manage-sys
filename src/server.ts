@@ -11,6 +11,7 @@ import { bulletinSunday, currentSunday, formatDate, parseDate, rollingWindow, ty
 import { dumpJson, weekCsv } from './export.ts';
 import { RETENTION_CHOICES, loadSettings, saveSettings } from './settings.ts';
 import { SECTIONS, renderBulletin } from './render.ts';
+import { runNudge } from './nudge.ts';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 
@@ -307,10 +308,12 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         return html(res, await renderBulletin(db, sundayParam(url, now), config.churchName, { maskPlaceholders: true }));
       }
 
-      // Vercel 排程每週呼叫一次催稿。
+      // Vercel 排程每週呼叫一次催稿：先補週，再推給本週還沒確認的單位。
       if (route === 'GET /api/cron/nudge') {
         requireCron(req);
-        return json(res, 200, {});
+        await repo.refreshWindow(db, rollingWindow(now));
+        const sunday = formatDate(currentSunday(now));
+        return json(res, 200, { sunday, ...(await runNudge(db, sunday, deps.push)) });
       }
 
       const isAdminRoute =
