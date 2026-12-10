@@ -521,3 +521,16 @@ test('伺服器沒設定 CRON_SECRET 時，排程催稿一律回 401', async () 
   }
   assert.deepEqual(pushed, []);
 });
+
+test('排程催稿帶對權杖時只推給未確認的單位，回傳送出與失敗數', async () => {
+  pushed.length = 0;
+  const expected = (await nudgeTargets(db, '2026-08-02')).map((member) => member.lineUserId);
+  assert.ok(expected.length > 0);
+
+  const response = await cron('Bearer test-cron-secret');
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { sunday: '2026-08-02', sent: expected.length, failed: 0 });
+  assert.deepEqual(pushed, expected);
+  assert.equal(pushed.includes('Uchurch'), false);
+});
