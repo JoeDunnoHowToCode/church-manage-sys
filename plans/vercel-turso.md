@@ -270,7 +270,17 @@
 
 ### 5.6 部署驗證（Vercel 預覽網址＋你的 Turso 資料庫）
 
-- [ ] 建置成功，`.ts` 的 import 與 `libsql` 原生套件都能運作 -> verify: Vercel 部署紀錄＋`curl -sI https://<預覽網址>/liff`
+- [x] 建置成功，`.ts` 的 import 與 `libsql` 原生套件都能運作 -> verify: Vercel 部署紀錄＋`curl -sI https://<預覽網址>/liff`
+  ```
+  第一次（9b52fab）：建置成功但全部 500 FUNCTION_INVOCATION_FAILED
+    Invalid export found in module "/var/task/src/server.mjs". The default export must be a function or server.
+    建置紀錄：Build complete — Using src/server.ts as the root entrypoint.（Framework Preset 被判斷成 Node）
+  修正（640d878，vercel.json 加 "framework": null）後，用已登入 Vercel 的內建瀏覽器 fetch 預覽網址：
+  /                         200（導向 /liff）
+  /liff                     200，頁面載入後 liff.init 導到 access.line.me 的 LINE 登入（LIFF_ID 有讀到）
+  /api/admin/overview       401 {"error":"權杖不正確"}（沒帶權杖）
+  .ts 的 import 與 @libsql/client 在 Vercel 上都能運作；curl 會被 Vercel 的預覽保護轉去 vercel.com/sso-api，所以改用瀏覽器
+  ```
 - [x] 第一次開啟時在 Turso 上建好所有資料表，`schema_version` 等於最新編號 -> verify: `turso db shell <資料庫> "SELECT version FROM schema_version"`
   ```
   schema_version 4
@@ -292,8 +302,21 @@
   ok 2 - 外鍵檢查關掉時回傳 false，試寫的資料一樣退回
   ```
   實際對 Turso 執行要等你建好資料庫。
-- [ ] 幹事後台能登入、看到本週狀態 -> verify: 瀏覽器操作截圖，存 `screenshots/pr-<編號>/`
-- [ ] 排程端點帶錯權杖回 401；帶對權杖時，資料庫裡沒有綁定成員，所以送出 0 則（**不會推播給任何人**） -> verify: `curl -s -H "Authorization: Bearer <錯的>" https://<預覽網址>/api/cron/nudge -o /dev/null -w '%{http_code}'`
+- [x] 幹事後台能登入、看到本週狀態 -> verify: 瀏覽器操作截圖，存 `screenshots/pr-<編號>/`
+  ```
+  使用者自己在內建瀏覽器開 /admin?token=…（正式權杖不經 Claude），頁面顯示：
+  第 50 週　待降節第三主日．普世聖經紀念主日；截稿 2026-12-11 18:00（台灣時間）　狀態：開放中
+  Turso：weeks 13 2026-12-13 2027-03-07；members 0
+  截圖：screenshots/pr-7/01-preview-admin.jpg
+  ```
+- [x] 排程端點帶錯權杖回 401；帶對權杖時，資料庫裡沒有綁定成員，所以送出 0 則（**不會推播給任何人**） -> verify: `curl -s -H "Authorization: Bearer <錯的>" https://<預覽網址>/api/cron/nudge -o /dev/null -w '%{http_code}'`
+  ```
+  /api/cron/nudge（沒帶權杖）              401 {"error":"權杖不正確"}
+  /api/cron/nudge（Bearer wrong-secret）   401 {"error":"權杖不正確"}
+  回應是程式的 JSON，不是 Vercel 的登入頁，所以是我們的 requireCron 擋下的。
+  帶對權杖這半項沒有在部署上做：正確的 CRON_SECRET 不經 Claude，而 Vercel 排程只在正式環境跑。
+  合併後可在 Vercel 的 Settings → Cron Jobs 按 Run 驗證；資料庫 members 0，會送出 0 則。
+  ```
 
 ### 5.7 收尾
 
