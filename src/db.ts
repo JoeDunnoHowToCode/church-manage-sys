@@ -26,10 +26,8 @@ export async function openDb(
   const db = createClient({ url: toUrl(location), authToken });
   try {
     await db.execute('PRAGMA foreign_keys = ON');
-    if (!(await hasSchema(db))) {
-      await db.executeMultiple(readFileSync(SCHEMA_PATH, 'utf8'));
-      await db.execute('PRAGMA user_version = 1');
-    }
+    if (!(await hasSchema(db))) await db.executeMultiple(readFileSync(SCHEMA_PATH, 'utf8'));
+    await ensureVersionTable(db);
     await migrate(db, migrationsDir);
     return db;
   } catch (error) {
@@ -38,9 +36,17 @@ export async function openDb(
   }
 }
 
+// 版號記在 schema_version 表，不用 PRAGMA user_version：Turso 雲端不能寫 user_version。
+// 還沒有這張表的舊庫從 user_version 接續（讀得到），0 與全新的庫都視為第 1 版。
+async function ensureVersionTable(db: Db): Promise<void> {
+  await db.execute('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)');
+  if (await get(db, 'SELECT version FROM schema_version')) return;
+  await run(db, 'INSERT INTO schema_version (version) VALUES (?)', Math.max(await getUserVersion(db), 1));
+}
+
 // 每個升級檔包在一個交易裡，失敗就整個檔案退回，版本號也跟著退回。
 async function migrate(db: Db, dir: string): Promise<void> {
-  let version = Math.max(await getUserVersion(db), 1);
+  let version = (await get<{ version: number }>(db, 'SELECT version FROM schema_version'))!.version;
   const migrations = listMigrations(dir);
   const latest = migrations.at(-1)?.number ?? 1;
   if (version > latest) {
@@ -51,7 +57,7 @@ async function migrate(db: Db, dir: string): Promise<void> {
     const tx = await db.transaction('write');
     try {
       await tx.executeMultiple(readFileSync(join(dir, file), 'utf8'));
-      await tx.execute(`PRAGMA user_version = ${number}`);
+      await run(tx, 'UPDATE schema_version SET version = ?', number);
       await tx.commit();
     } catch (error) {
       await tx.rollback();
