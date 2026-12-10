@@ -28,8 +28,6 @@
   <button type="button" class="ghost" id="reload">重新整理</button>
   <button type="button" class="ghost" id="open">預覽列印</button>
   <button type="button" class="ghost" id="open-printed" hidden>看已出刊版本</button>
-  <button type="button" class="ghost" id="csv">匯出 CSV</button>
-  <button type="button" class="ghost" id="dump">全庫備份</button>
   <button type="button" class="primary" id="generate" style="width:auto">標記已出刊</button>
 </div>
 
@@ -43,17 +41,6 @@
   <label>節期 <input id="occasion" placeholder="留空＝恢復自動推算" size="24"></label>
   <button type="button" class="ghost" id="save-occasion">儲存節期</button>
 </div>
-<div class="row">
-  <label>出刊版本保留
-    <select id="retention">
-      <option value="0">永不刪除</option>
-      <option value="90">90 天</option>
-      <option value="30">30 天</option>
-      <option value="7">7 天</option>
-    </select>
-  </label>
-</div>
-<p class="muted">超過期限的出刊版本會在打開後台時刪除。刪掉的只有當初印出的那一份，週報資料還在，「預覽列印」照樣打得開，但內容可能已經被改過。</p>
 <p id="fill-rate"></p>
 
 <h2>尚未確認的單位</h2>
@@ -135,6 +122,7 @@
 <table><thead><tr><th>ID</th><th>名稱</th><th>單位</th><th>角色</th><th></th></tr></thead><tbody id="members"></tbody></table>
 </section>
 
+<section id="tab-settings" role="tabpanel">
 <h2>重複規則</h2>
 <p class="muted">規則只產生日期、時間、地點，主題與主理由各單位自己填。</p>
 <div class="row">
@@ -157,6 +145,26 @@
   <button type="button" class="ghost" id="add-rule">新增規則</button>
 </div>
 <table><thead><tr><th>ID</th><th>單位</th><th>週期</th><th>時間</th><th>地點</th><th></th></tr></thead><tbody id="rules"></tbody></table>
+
+<h2>出刊版本保留</h2>
+<div class="row">
+  <label>保留期限
+    <select id="retention">
+      <option value="0">永不刪除</option>
+      <option value="90">90 天</option>
+      <option value="30">30 天</option>
+      <option value="7">7 天</option>
+    </select>
+  </label>
+</div>
+<p class="muted">超過期限的出刊版本會在打開後台時刪除。刪掉的只有當初印出的那一份，週報資料還在，「預覽列印」照樣打得開，但內容可能已經被改過。</p>
+
+<h2>資料匯出</h2>
+<div class="row">
+  <button type="button" class="ghost" id="csv">匯出 CSV</button>
+  <button type="button" class="ghost" id="dump">全庫備份</button>
+</div>
+</section>
 
 </div>
 <script>
