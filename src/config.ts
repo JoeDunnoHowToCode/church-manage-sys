@@ -36,4 +36,8 @@ export const config = {
   get adminToken() {
     return required('ADMIN_TOKEN');
   },
+  // Vercel 排程呼叫時帶的權杖。沒設定時排程端點一律拒絕，不是不檢查。
+  get cronSecret() {
+    return process.env.CRON_SECRET ?? '';
+  },
 };

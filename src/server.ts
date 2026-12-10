@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, loadEnv } from './config.ts';
 import { openDb, type Db } from './db.ts';
-import { verifyIdToken, type LineIdentity } from './line.ts';
+import { pushText, verifyIdToken, type LineIdentity } from './line.ts';
 import * as repo from './repo.ts';
 import { bulletinSunday, currentSunday, formatDate, parseDate, rollingWindow, type IsoDate } from './week.ts';
 import { dumpJson, weekCsv } from './export.ts';
@@ -48,9 +48,10 @@ class HttpError extends Error {
 export interface Deps {
   verify: (idToken: string) => Promise<LineIdentity>;
   clock: () => Date;
+  push: (userId: string, text: string) => Promise<void>;
 }
 
-const DEFAULT_DEPS: Deps = { verify: verifyIdToken, clock: () => new Date() };
+const DEFAULT_DEPS: Deps = { verify: verifyIdToken, clock: () => new Date(), push: pushText };
 
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -136,6 +137,11 @@ function requireAdmin(req: IncomingMessage, url: URL): void {
   const header = req.headers['x-admin-token'];
   const token = (Array.isArray(header) ? header[0] : header) ?? url.searchParams.get('token') ?? '';
   if (token !== config.adminToken) throw new HttpError(401, '權杖不正確');
+}
+
+function requireCron(req: IncomingMessage): void {
+  const secret = config.cronSecret;
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) throw new HttpError(401, '權杖不正確');
 }
 
 function requireUnit(member: repo.Member): number {
@@ -299,6 +305,12 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       if (route === 'GET /api/preview') {
         await requireMember(req);
         return html(res, await renderBulletin(db, sundayParam(url, now), config.churchName, { maskPlaceholders: true }));
+      }
+
+      // Vercel 排程每週呼叫一次催稿。
+      if (route === 'GET /api/cron/nudge') {
+        requireCron(req);
+        return json(res, 200, {});
       }
 
       const isAdminRoute =
