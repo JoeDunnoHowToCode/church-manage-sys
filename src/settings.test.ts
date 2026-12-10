@@ -17,3 +17,9 @@ test('存了保留天數之後，重新開啟資料庫讀得到同一個值', as
 
   assert.equal((await loadSettings(db)).snapshotRetentionDays, 30);
 });
+
+test('沒存過設定時，讀到 settings.example.json 的預設值', async () => {
+  const db = await openDb(':memory:');
+
+  assert.deepEqual(await loadSettings(db), { snapshotRetentionDays: 0 });
+});
