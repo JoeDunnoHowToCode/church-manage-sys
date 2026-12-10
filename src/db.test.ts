@@ -12,8 +12,9 @@ function migrationsDir(files: Record<string, string>): string {
   return dir;
 }
 
-async function userVersion(db: Db): Promise<number> {
-  return (await get<{ user_version: number }>(db, 'PRAGMA user_version'))!.user_version;
+// 版號記在 schema_version 表：Turso 雲端不能寫 PRAGMA user_version。
+async function schemaVersion(db: Db): Promise<number> {
+  return (await get<{ version: number }>(db, 'SELECT version FROM schema_version'))!.version;
 }
 
 test('全新資料庫會跑完所有升級檔，版本號等於最新的編號', async () => {
@@ -24,7 +25,7 @@ test('全新資料庫會跑完所有升級檔，版本號等於最新的編號',
 
   const db = await openDb(':memory:', dir);
 
-  assert.equal(await userVersion(db), 3);
+  assert.equal(await schemaVersion(db), 3);
   await run(db, "INSERT INTO unit (name, category, note, color) VALUES ('青年團契', 'fellowship', '備註', '藍')");
 });
 
@@ -32,12 +33,14 @@ test('已有資料表但版本號為 0 的舊資料庫視為第 1 版，從 002 
   const file = join(mkdtempSync(join(tmpdir(), 'db-')), 'old.db');
   const old = await openDb(file, migrationsDir({}));
   await run(old, "INSERT INTO unit (name, category) VALUES ('青年團契', 'fellowship')");
+  // 還沒有 schema_version 表的舊庫，版號只記在 user_version。
+  await run(old, 'DROP TABLE IF EXISTS schema_version');
   await run(old, 'PRAGMA user_version = 0');
   old.close();
 
   const db = await openDb(file, migrationsDir({ '002-add-note.sql': 'ALTER TABLE unit ADD COLUMN note TEXT;' }));
 
-  assert.equal(await userVersion(db), 2);
+  assert.equal(await schemaVersion(db), 2);
   assert.deepEqual(
     { ...(await get<object>(db, 'SELECT name, note FROM unit')) },
     { name: '青年團契', note: null },
@@ -53,7 +56,7 @@ test('升級檔執行失敗時整個檔案退回，版本號不變', async () =>
   await assert.rejects(openDb(file, broken));
 
   const db = await openDb(file, migrationsDir({}));
-  assert.equal(await userVersion(db), 1);
+  assert.equal(await schemaVersion(db), 1);
   const columns = (await all<{ name: string }>(db, 'PRAGMA table_info(unit)')).map((c) => c.name);
   assert.equal(columns.includes('note'), false);
 });

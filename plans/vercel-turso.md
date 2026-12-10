@@ -54,7 +54,7 @@
 | 門檻 | 內容 |
 | --- | --- |
 | 新增依賴 | `@libsql/client`（0.18.0）。實際安裝時連同它的依賴共加了 12 個套件（計畫原本寫 5 個，只算了直接依賴），其中 `libsql` 是內含原生程式的套件，用來開本機檔案和記憶體資料庫 |
-| 資料庫結構變更 | 新增 `schema_version` 表（升級機制用）和 `setting` 表（取代 `settings.json`），各一個升級檔 |
+| 資料庫結構變更 | 新增 `schema_version` 表（升級機制用，由 `openDb` 建立，見 4.3）和 `setting` 表（取代 `settings.json`，升級檔 `004-setting.sql`） |
 | 架構決定 | 全專案改成非同步存取資料庫；設定改存資料庫；部署目標改成 Vercel |
 | 花錢 | 不花錢：Vercel Hobby 與 Turso 免費方案。超過 Turso 免費額度時會直接拒絕寫入，不會自動扣款 |
 
@@ -98,11 +98,11 @@
   3. 全新資料庫 → 跑 `schema.sql`，記為第 1 版
 - 每個升級檔和版號更新包在同一個交易裡，失敗整個退回（跟現在一樣）。
 - 既有的錯誤處理全部保留：編號重複或跳號拒絕開啟、資料庫版本比程式新拒絕開啟。
-- `schema_version` 表本身由升級檔 `004-schema-version.sql` 建立。
+- （實作時修正）`schema_version` 表由 `openDb` 在開啟時建立（`CREATE TABLE IF NOT EXISTS`），不寫成升級檔。原因：如果放在升級檔 004，全新的 Turso 資料庫跑 002、003 時還是得寫 `user_version`，而 Turso 雲端不能寫。改成開啟時就建好，程式從此只寫 `schema_version`，不再寫 `user_version`。設定表的升級檔因此改名 `004-setting.sql`。
 
 ### 4.4 設定搬進資料庫
 
-- 升級檔 `005-setting.sql`：`setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)`。
+- 升級檔 `004-setting.sql`：`setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)`。
 - `loadSettings(db)`、`saveSettings(db, changes)` 改讀寫這張表；預設值仍從 `settings.example.json` 來。
 - 值不合法時（例如保留天數不是 0、7、30、90）拋出錯誤，不靜默改用預設值。這延續階段 0「保留期限牽涉刪除，壞掉就停」的原則。
 - `SETTINGS_PATH`、`demo-settings.json` 廢除。
@@ -236,6 +236,7 @@
   - `src/settings.test.ts` 的 5 個：沒有檔案用預設值、檔案值優先、缺欄位補預設、檔案不是合法 JSON 拋錯、不認得的欄位原樣保留
   - `src/server.test.ts:471`「設定會寫進 settings.json」
   - 對應的新測試見 5.3：預設值、存了讀得到、值不合法拋錯（取代「JSON 壞掉拋錯」，同樣不靜默改用預設值）、端點寫進資料庫。「不認得的欄位原樣保留」是檔案合併才有的問題，改成一個設定一列之後不會發生，所以不再測。
+- **`src/db.test.ts` 讀版號的方式**：功能改了（版號改存 `schema_version` 表，不再寫 `user_version`），測試裡讀版號的小幫手 `userVersion()` 改成讀 `schema_version` 表。「版本號為 0 的舊資料庫」那條測試，建好資料庫後要多刪掉 `schema_version` 表，才像真正還沒有這張表的舊庫。每條測試的預期版號不變。
 - `tsconfig.json` 的 `include` 會加上 `api`，讓新的進入點也做型別檢查。這是擴大檢查範圍，不是放寬。
 
 ---
