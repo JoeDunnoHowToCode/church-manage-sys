@@ -34,6 +34,7 @@ import {
   syncSkeletons,
   taipeiNow,
   updateItem,
+  updateRule,
 } from './repo.ts';
 import { weekCsv, csvCell, dumpJson } from './export.ts';
 import { saveSettings } from './settings.ts';
@@ -336,6 +337,21 @@ test('停用規則時，有人改過任何欄位的場次保留，已截稿的�
   assert.equal(removed, 11);
   assert.ok(await itemById(db, edited.id));
   assert.equal((await itemsForWeek(db, '2026-08-02')).some((item) => item.ruleId === rule.id), true);
+});
+
+test('修改規則時間：未截稿的空白場次換成新時間，已截稿的週不變', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  await markGenerated(db, '2026-08-02');
+  const rule = (await activeRules(db))[0];
+
+  await updateRule(db, rule.id, { ...rule, defaultTime: '13:00' }, WINDOW, BEFORE_FIRST_DEADLINE);
+
+  const timeOn = async (sunday: string) =>
+    (await itemsForWeek(db, sunday)).find((item) => item.ruleId === rule.id)?.eventTime;
+  assert.equal(await timeOn('2026-08-09'), '13:00');
+  assert.equal(await timeOn('2026-08-02'), '12:30');
+  assert.equal((await activeRules(db))[0].defaultTime, '13:00');
 });
 
 test('停用單位時，它所有規則的未來空白場次一併刪除', async () => {
