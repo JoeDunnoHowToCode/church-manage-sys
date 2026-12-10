@@ -19,3 +19,22 @@ export function shouldReview(action: string, priorReviews: number): Decision {
   }
   return { run: true, reason: `之前已審查 ${priorReviews} 次` };
 }
+
+// GitHub「列出工作流程執行紀錄」API 回傳的欄位中，用得到的部分。
+export interface WorkflowRun {
+  id: number;
+  status: string;
+  conclusion: string | null;
+  pull_requests: { number: number }[];
+}
+
+/** 這個 PR 之前跑完的審查次數。被取消的不算：連續 push 時只有最後一次真的審完。 */
+export function countPriorReviews(runs: WorkflowRun[], prNumber: number, currentRunId: number): number {
+  return runs.filter(
+    (run) =>
+      run.id !== currentRunId &&
+      run.status === 'completed' &&
+      (run.conclusion === 'success' || run.conclusion === 'failure') &&
+      run.pull_requests.some((pr) => pr.number === prNumber),
+  ).length;
+}
