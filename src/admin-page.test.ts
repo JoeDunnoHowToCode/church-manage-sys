@@ -49,3 +49,7 @@ test('「本週」分頁放出刊、預覽、狀態、未確認單位、改過�
 test('「週報內容」分頁放項目表格、新增表單、佔位區塊', () => {
   assertInPanel('content', ['items', 'form-title', 'item-form', 'placeholders']);
 });
+
+test('「單位與成員」分頁放單位清單與新增、成員綁定', () => {
+  assertInPanel('setup', ['units', 'unit-name', 'add-unit', 'members', 'm-line', 'add-member']);
+});
