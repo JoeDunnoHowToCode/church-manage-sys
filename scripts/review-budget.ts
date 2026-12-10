@@ -10,7 +10,8 @@ export interface Decision {
 
 /** action 是 GitHub pull_request 事件的種類；priorReviews 是這個 PR 之前跑完的審查次數。 */
 export function shouldReview(action: string, priorReviews: number): Decision {
-  if (priorReviews >= LIMIT) {
+  // 只有 push 新 commit（synchronize）是自動重審；開啟、重新開啟、切回可審查都是人要求的，一定跑。
+  if (action === 'synchronize' && priorReviews >= LIMIT) {
     return {
       run: false,
       reason: `這個 PR 已自動審查 ${priorReviews} 次（上限 ${LIMIT} 次），不再自動重審。要再審請在 PR 頁面切草稿再切回可審查。`,
