@@ -381,6 +381,25 @@ test('修改規則時間：時間被個別改過的場次不動', async () => {
   assert.equal((await itemById(db, special.id))!.eventTime, '19:00');
 });
 
+test('規則從週日改成週六：空白週日刪掉、產生週六場次，已填的週日留著並計入 stranded，已出刊的週不加', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  await markGenerated(db, '2026-08-02');
+  const rule = (await activeRules(db))[0];
+  const filled = (await itemsForWeek(db, '2026-08-16')).find((item) => item.ruleId === rule.id)!;
+  await updateItem(db, filled.id, { topic: '詩歌分享' }, ADMIN);
+
+  const result = await updateRule(db, rule.id, { ...rule, rrule: 'FREQ=WEEKLY;BYDAY=SA' }, WINDOW, BEFORE_FIRST_DEADLINE);
+
+  const datesIn = async (sunday: string) =>
+    (await itemsForWeek(db, sunday)).filter((item) => item.ruleId === rule.id).map((item) => item.eventDate);
+  assert.deepEqual(await datesIn('2026-08-02'), ['2026-08-02']);
+  // 週報的一週是主日到週六，所以週六 8/15 屬於 8/09 那一期。
+  assert.deepEqual(await datesIn('2026-08-09'), ['2026-08-15']);
+  assert.deepEqual((await datesIn('2026-08-16')).sort(), ['2026-08-16', '2026-08-22']);
+  assert.equal(result!.stranded, 1);
+});
+
 test('停用單位時，它所有規則的未來空白場次一併刪除', async () => {
   const { db, youth } = await seeded();
   await syncSkeletons(db, WINDOW);
