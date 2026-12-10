@@ -28,3 +28,11 @@ test('vercel.json：所有路徑轉給進入點、執行時要讀的檔案打包
   // Vercel 排程用 UTC：週四 02:00 UTC 是台北週四 10:00。
   assert.deepEqual(vercel.crons, [{ path: '/api/cron/nudge', schedule: '0 2 * * 4' }]);
 });
+
+// Vercel 看到 src/server.ts 會自動判斷成「Node」框架，改用它當入口（它沒有預設匯出函式，部署後一啟動就 500）。
+// framework 設 null（介面上的 Other），Vercel 才會照 api/ 資料夾找函式，用 api/index.ts。
+test('vercel.json 不讓 Vercel 自動判斷框架，入口固定是 api/index.ts', () => {
+  const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+
+  assert.equal(vercel.framework, null);
+});
