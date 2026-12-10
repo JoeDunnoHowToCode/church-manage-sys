@@ -1,0 +1,224 @@
+# 搬到 Vercel＋Turso 計畫
+
+狀態：**已核准（2026-12-10，「核准，開工」），進行中**　｜　issue #6　｜　分支 `deploy/vercel-turso`
+軌道：一般功能（Gate 1–3）。換資料庫的部分不改變任何行為，由現有測試守住；新行為（版本表、設定存資料庫、排程端點、Vercel 進入點）每項先寫 RED 測試。
+
+---
+
+## 1. 已定案（2026-12-10，你的選擇）
+
+| 項目 | 選擇 | 原因或備註 |
+| --- | --- | --- |
+| 部署平台 | Vercel Hobby，以你個人名義部署 | 「這算是我的服務」；之後要直接給教會時再討論方案 |
+| 資料庫 | Turso（雲端版 SQLite） | 看過與 Firestore、Supabase、Neon 等的取捨後選定 |
+
+以下是同一天回答的需求問題，屬於階段 1，這份計畫**不做**，先記在這裡免得遺失：
+
+| 問題 | 答案 |
+| --- | --- |
+| 1. 「講章資料」是講題、經文、講員嗎？ | 是 |
+| 2. 聖詩、啟應的年度資料格式？人名要不要進來？ | 固定格式的表格；司會、領詩的人名要 |
+| 3. 長老、執事、教誼部自己填還是幹事代填？ | 先由幹事代填 |
+| 4. 出席、奉獻、代禱和團契內容的截稿時間 | 全部同一時間：週四 23:59 |
+| 5. 禮拜程序排在週報哪裡？ | 查網路範例，禮拜程序在前面、消息在它的「報告」裡；實作時再對照紙本 |
+| 白話字 | 不留 |
+| 試點團契、時程 | 先不訂，系統做完你覺得可以就開始 |
+
+---
+
+## 2. 範圍
+
+**要做（依實作順序）**
+
+1. 換掉資料庫連線：`node:sqlite` → `@libsql/client`，所有查詢改成非同步（`async`/`await`）
+2. 升級機制改用版本表記錄版號（Turso 雲端不能寫 `PRAGMA user_version`）
+3. 幹事的設定從 `settings.json` 搬進資料庫（Vercel 的檔案是唯讀的）
+4. 催稿改成由 Vercel 排程呼叫的網址
+5. Vercel 進入點與 `vercel.json`
+6. 部署到 Vercel、連上 Turso，實際操作驗證
+7. 文件：README、`.env.example`、`CLAUDE.md` 的常用指令
+
+**不做**
+
+- 階段 1 的任何功能（第 1 節的答案）
+- LINE Developers 後台的 LIFF 網址改到 Vercel：要你在 LINE 後台操作，部署成功後我給你步驟
+- 自訂網域：先用 Vercel 給的 `<專案>.vercel.app`
+- 備份排程：階段 2 再做（Turso 免費方案有 1 天的時間點還原）
+
+**估計工時**：約 5–7 個工作天。
+
+---
+
+## 3. 需要你核准的項目（門檻）
+
+| 門檻 | 內容 |
+| --- | --- |
+| 新增依賴 | `@libsql/client`（0.18.0）。它會再帶進 5 個套件，其中 `libsql` 是內含原生程式的套件，用來開本機檔案和記憶體資料庫 |
+| 資料庫結構變更 | 新增 `schema_version` 表（升級機制用）和 `setting` 表（取代 `settings.json`），各一個升級檔 |
+| 架構決定 | 全專案改成非同步存取資料庫；設定改存資料庫；部署目標改成 Vercel |
+| 花錢 | 不花錢：Vercel Hobby 與 Turso 免費方案。超過 Turso 免費額度時會直接拒絕寫入，不會自動扣款 |
+
+不涉及：刪除資料或改寫 git 歷史、對真人發送東西（催稿在部署驗證時**不會**真的推播，見 5.6）。
+
+---
+
+## 4. 設計草圖
+
+### 4.1 連線（`src/db.ts`）
+
+- `Db` 型別改成 `@libsql/client` 的 `Client`。
+- `openDb(url, migrationsDir)` 改成 `async`，回傳 `Promise<Db>`：
+  - 本機：`file:bulletin.db`（預設）、`file:demo.db`
+  - 測試：`:memory:`
+  - 正式：`libsql://<資料庫>.turso.io`，加上權杖
+- 環境變數：`DB_PATH` 改成 `DATABASE_URL`（預設 `file:bulletin.db`），新增 `DATABASE_AUTH_TOKEN`（本機不用填）。
+- 每次開啟都送 `PRAGMA foreign_keys = ON`。這在 Turso 雲端有沒有作用，官方文件沒寫清楚，**列為部署驗證項目**（5.6）。如果沒有作用，停下來告訴你，不會靜默放過。
+
+### 4.2 查詢改成非同步
+
+- 寫法對照：
+  ```ts
+  // 前
+  db.prepare('SELECT ... WHERE sunday = ?').get(sunday)
+  // 後
+  (await db.execute({ sql: 'SELECT ... WHERE sunday = ?', args: [sunday] })).rows[0]
+  ```
+- `lastInsertRowid` 的型別是 `bigint | undefined`，一律用 `Number()` 轉換（3 處）。
+- `rowsAffected` 取代 `changes`。
+- 交易：`src/repo.ts:99` 的 `BEGIN/COMMIT/ROLLBACK` 改用 `db.transaction('write')`。
+- 牽涉的檔案：`db.ts`、`repo.ts`（40 個查詢）、`render.ts`、`export.ts`、`sample.ts`、`nudge.ts`、`server.ts`、`demo.ts`，以及 5 個測試檔。
+- 回傳的資料列是 `Row` 物件。現在程式直接把資料列當一般物件用，要確認欄位取值的方式相同；不同就在 `db.ts` 加一個小轉換函式。
+
+### 4.3 升級機制改用版本表
+
+- 新表 `schema_version(version INTEGER NOT NULL)`，只有一列。
+- 開啟時讀版號的順序：
+  1. 有 `schema_version` 表 → 用它
+  2. 沒有，但已有資料表 → 讀 `PRAGMA user_version`（Turso 可讀不可寫），0 視為第 1 版。這是為了你本機已有的 `bulletin.db`、`demo.db`
+  3. 全新資料庫 → 跑 `schema.sql`，記為第 1 版
+- 每個升級檔和版號更新包在同一個交易裡，失敗整個退回（跟現在一樣）。
+- 既有的錯誤處理全部保留：編號重複或跳號拒絕開啟、資料庫版本比程式新拒絕開啟。
+- `schema_version` 表本身由升級檔 `004-schema-version.sql` 建立。
+
+### 4.4 設定搬進資料庫
+
+- 升級檔 `005-setting.sql`：`setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)`。
+- `loadSettings(db)`、`saveSettings(db, changes)` 改讀寫這張表；預設值仍從 `settings.example.json` 來。
+- 值不合法時（例如保留天數不是 0、7、30、90）拋出錯誤，不靜默改用預設值。這延續階段 0「保留期限牽涉刪除，壞掉就停」的原則。
+- `SETTINGS_PATH`、`demo-settings.json` 廢除。
+- 全庫備份（`dumpJson`）要包含 `setting` 表，這樣備份又回到「一份就完整」。
+
+### 4.5 催稿排程
+
+- 新端點 `GET /api/cron/nudge`：
+  - 標頭 `Authorization: Bearer <CRON_SECRET>` 不符，或伺服器沒設定 `CRON_SECRET` → 回 401，什麼都不做
+  - 符合 → 補週、推播給未確認的單位，回傳 `{ sent, failed }`
+- `vercel.json` 排程：每週四台北時間 10:00（UTC `0 2 * * 4`）。Hobby 方案的實際觸發時間會落在 10:00–10:59 之間。
+- `npm run nudge` 保留，給本機手動用。
+- 截稿時間改成週四 23:59、催稿提前到週三，屬於階段 1，這次不動。
+
+### 4.6 Vercel 進入點
+
+- `api/index.ts`：`export default` 一個 `(req, res)` 函式，內容是 `createApp(db)`。`db` 在模組層級開一次，同一個執行個體的後續請求共用。
+- `vercel.json`：
+  - 所有路徑轉到 `/api`（rewrites），沿用 `server.ts` 現有的路由
+  - `includeFiles`：`public/**`、`db/**`、`settings.example.json`（程式在執行時要讀這些檔案）
+  - `regions: ["hnd1"]`（東京），Turso 資料庫也建在東京附近，縮短每次查詢的往返時間
+  - `crons`：見 4.5
+- `npm start` 保留，本機照常用。
+
+### 4.7 邊界情況與已知限制
+
+- **時間戳遞增**：`now()` 只保證同一個執行個體內嚴格遞增。Vercel 可能同時開好幾個執行個體，兩邊在同一毫秒寫入的機率極低，影響只是「上次出刊後被改過」可能漏標一筆。記為已知限制，不處理。
+- **請求大小**：Vercel 函式的請求上限是 4.5 MB；佔位區塊圖片上限是 4,000,000 bytes，在範圍內。
+- **TypeScript**：專案用 `import './x.ts'` 這種寫法，Vercel 的建置能不能直接處理還不確定。**第一個部署驗證項目就是它**；不行的話，改成建置時用 `tsc` 輸出 JS（`rewriteRelativeImportExtensions`），不新增套件。
+- **原生套件**：`libsql` 在 Vercel（Linux）上要用對應平台的版本，在第一次部署時一起驗證。
+- **冷啟動**：執行個體閒置後重開，第一個請求要先連線並檢查版號，會慢一點。
+
+### 4.8 你要做的事（帳號與金鑰，我不經手）
+
+1. 註冊或登入 Vercel，匯入 GitHub repo `church-manage-sys`
+2. 註冊 Turso，建立資料庫（選東京附近的區域），產生權杖
+3. 在 Vercel 專案設定填入環境變數：`DATABASE_URL`、`DATABASE_AUTH_TOKEN`、`CRON_SECRET`，以及原本 `.env` 的 LINE 設定與 `ADMIN_TOKEN`（用重新產生過的）
+
+每一步的確切操作，做到時我再給你。權杖不要貼到對話裡。
+
+---
+
+## 5. 測試對象與檢查清單
+
+每一行在 RED 時貼上失敗的輸出，GREEN 時貼上通過的輸出，才能打勾。
+
+### 5.1 換連線（不改行為）
+
+- [ ] 換之前：全部測試通過，記錄測試數與名稱 -> verify: `npm test 2>&1 | tail -8 && node --test 2>&1 | grep -c '^ok '`
+- [ ] 加入 `@libsql/client`，`package-lock.json` 更新 -> verify: `npm ls @libsql/client`
+- [ ] 全部改成非同步後，測試數與名稱跟換之前完全相同、全部通過 -> verify: `npm test 2>&1 | tail -8 && node --test 2>&1 | grep '^ok ' | sort | diff - <before-list>`
+- [ ] 型別檢查通過 -> verify: `npm run typecheck`
+- [ ] 程式裡不再使用 `node:sqlite` -> verify: `grep -rn "node:sqlite" src scripts`（應無輸出）
+
+### 5.2 升級機制改用版本表
+
+- [ ] 全新資料庫跑完所有升級檔後，`schema_version` 的版號等於最新編號 -> verify: `node --test src/db.test.ts`
+- [ ] 只有 `user_version`（例如 3）的舊資料庫，從下一號開始升級，資料保留 -> verify: `node --test src/db.test.ts`
+- [ ] 升級失敗時整個檔案退回，`schema_version` 不變 -> verify: `node --test src/db.test.ts`
+- [ ] `schema_version` 比程式知道的還新時拒絕開啟 -> verify: `node --test src/db.test.ts`
+
+### 5.3 設定存資料庫
+
+- [ ] 沒存過設定時，讀到 `settings.example.json` 的預設值 -> verify: `node --test src/settings.test.ts`
+- [ ] 存了保留天數之後，重新開啟資料庫讀得到同一個值 -> verify: `node --test src/settings.test.ts`
+- [ ] 資料庫裡的值不合法時拋出錯誤，不改用預設值 -> verify: `node --test src/settings.test.ts`
+- [ ] 後台改保留期限的端點寫進資料庫，不再產生 `settings.json` -> verify: `node --test src/server.test.ts`
+- [ ] 全庫備份包含 `setting` 表 -> verify: `node --test src/repo.test.ts`
+
+### 5.4 催稿排程端點
+
+- [ ] 沒帶或帶錯 `Authorization` 時回 401，不推播 -> verify: `node --test src/server.test.ts`
+- [ ] 伺服器沒設定 `CRON_SECRET` 時，任何請求都回 401 -> verify: `node --test src/server.test.ts`
+- [ ] 帶對的權杖時，只推給未確認的單位，回傳送出與失敗數 -> verify: `node --test src/server.test.ts`
+
+### 5.5 Vercel 進入點
+
+- [ ] `api/index.ts` 匯出的函式能處理請求（例如 `GET /` 回導向 `/liff`） -> verify: `node --test api/index.test.ts`
+- [ ] `vercel.json` 的排程時間是週四台北 10:00（UTC `0 2 * * 4`），而且 includeFiles 涵蓋 `public`、`db`、`settings.example.json` -> verify: `node --test api/index.test.ts`
+
+### 5.6 部署驗證（Vercel 預覽網址＋你的 Turso 資料庫）
+
+- [ ] 建置成功，`.ts` 的 import 與 `libsql` 原生套件都能運作 -> verify: Vercel 部署紀錄＋`curl -sI https://<預覽網址>/liff`
+- [ ] 第一次開啟時在 Turso 上建好所有資料表，`schema_version` 等於最新編號 -> verify: `turso db shell <資料庫> "SELECT version FROM schema_version"`
+- [ ] Turso 上外鍵檢查有作用：寫入不存在的單位會被拒絕 -> verify: `node scripts/check-turso.ts`（讀環境變數連線，只在一個交易裡試寫後退回）
+- [ ] 幹事後台能登入、看到本週狀態 -> verify: 瀏覽器操作截圖，存 `screenshots/pr-<編號>/`
+- [ ] 排程端點帶錯權杖回 401；帶對權杖時，資料庫裡沒有綁定成員，所以送出 0 則（**不會推播給任何人**） -> verify: `curl -s -H "Authorization: Bearer <錯的>" https://<預覽網址>/api/cron/nudge -o /dev/null -w '%{http_code}'`
+
+### 5.7 收尾
+
+- [ ] README、`.env.example`、`CLAUDE.md` 改成 `DATABASE_URL`、`DATABASE_AUTH_TOKEN`、`CRON_SECRET`，拿掉 `DB_PATH`、`SETTINGS_PATH`、`settings.json` 的說明，加上部署步驟 -> verify: `grep -rn "DB_PATH\|SETTINGS_PATH\|settings.json" README.md .env.example CLAUDE.md src`（應無輸出）
+- [ ] 全部測試通過 -> verify: `npm test`
+- [ ] 型別檢查通過 -> verify: `npm run typecheck`
+
+---
+
+## 6. 檢查變更（依規則要先寫明）
+
+- **現有測試會被修改**：`Db` 的方法變成非同步，5 個測試檔裡的呼叫要加上 `await`，測試函式改成 `async`。**只做這種機械式修改，斷言一行都不改**；5.1 用「測試名稱清單完全相同」證明沒有少測。
+- **設定相關的 6 個測試要改寫**，因為功能改了（設定不再存在檔案裡），舊的檢查不再適用：
+  - `src/settings.test.ts` 的 5 個：沒有檔案用預設值、檔案值優先、缺欄位補預設、檔案不是合法 JSON 拋錯、不認得的欄位原樣保留
+  - `src/server.test.ts:471`「設定會寫進 settings.json」
+  - 對應的新測試見 5.3：預設值、存了讀得到、值不合法拋錯（取代「JSON 壞掉拋錯」，同樣不靜默改用預設值）、端點寫進資料庫。「不認得的欄位原樣保留」是檔案合併才有的問題，改成一個設定一列之後不會發生，所以不再測。
+- `tsconfig.json` 的 `include` 會加上 `api`，讓新的進入點也做型別檢查。這是擴大檢查範圍，不是放寬。
+
+---
+
+## 7. Claude 自行決定
+
+| 決定 | 原因 |
+| --- | --- |
+| 先搬平台，再做階段 1 | 不然階段 1 新寫的程式，換資料庫時還要再全部改成非同步一次 |
+| 整個應用程式包成一個 Vercel 函式，所有路徑轉給它 | `server.ts` 已經有完整的路由，拆成很多個函式只會重複 |
+| 函式和資料庫都放東京附近 | Vercel 沒有台灣區域；東京到台灣約 30–40 毫秒，每次查詢都要往返，兩者要放在一起 |
+| 設定改存資料庫，廢除 `settings.json` | Vercel 的檔案是唯讀的；而且備份又回到「一份就完整」 |
+| 版號改存 `schema_version` 表，舊庫讀 `user_version` 接續 | Turso 雲端不能寫 `user_version`；你本機已有的資料庫不必重建 |
+| 環境變數改名 `DATABASE_URL` | 現在不只是檔案路徑，也可能是 `libsql://` 網址 |
+| 催稿排程定在週四台北 10:00 | 截稿是週五 18:00，留一天半給團契回覆；階段 1 會改 |
+| 部署驗證不推播給任何人 | 預覽環境的資料庫沒有綁定成員，對真人發送是門檻項目 |
