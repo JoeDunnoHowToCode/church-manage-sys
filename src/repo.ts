@@ -171,6 +171,7 @@ export interface RuleUpdate {
 }
 
 // 修改規則，並重整還沒截稿的場次：沒人動過的空白場次刪掉，再照新規則重新產生。
+// 沒有這條規則或已停用時回傳 null。
 export async function updateRule(
   db: Db,
   id: number,
@@ -181,9 +182,10 @@ export async function updateRule(
   return inTransaction(db, async (tx) => {
     const before = await get<{ defaultTime: string | null; defaultPlace: string | null }>(
       tx,
-      'SELECT default_time AS defaultTime, default_place AS defaultPlace FROM rule WHERE id = ?',
+      'SELECT default_time AS defaultTime, default_place AS defaultPlace FROM rule WHERE id = ? AND active = 1',
       id,
     );
+    if (!before) return null;
     await run(
       tx,
       'UPDATE rule SET rrule = ?, anchor = ?, default_time = ?, default_place = ? WHERE id = ?',
@@ -209,8 +211,8 @@ export async function updateRule(
     for (const item of filled) {
       if (await isLocked(tx, item.sunday, at)) continue;
       if (!scheduled.has(item.eventDate)) stranded += 1;
-      await run(tx, 'UPDATE item SET event_time = ? WHERE id = ? AND event_time IS ?', fields.defaultTime, item.id, before!.defaultTime);
-      await run(tx, 'UPDATE item SET place = ? WHERE id = ? AND place IS ?', fields.defaultPlace, item.id, before!.defaultPlace);
+      await run(tx, 'UPDATE item SET event_time = ? WHERE id = ? AND event_time IS ?', fields.defaultTime, item.id, before.defaultTime);
+      await run(tx, 'UPDATE item SET place = ? WHERE id = ? AND place IS ?', fields.defaultPlace, item.id, before.defaultPlace);
     }
     return { removed, added: await syncSkeletons(tx, open), stranded };
   });
