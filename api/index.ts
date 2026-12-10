@@ -1,7 +1,18 @@
-// Vercel 的進入點（空殼，下一步實作）。
+// Vercel 的進入點：vercel.json 把所有路徑都轉到這裡，路由沿用 src/server.ts。
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { config } from '../src/config.ts';
+import { openDb } from '../src/db.ts';
+import { createApp } from '../src/server.ts';
 
-export default async function handler(_req: IncomingMessage, res: ServerResponse): Promise<void> {
-  res.statusCode = 501;
-  res.end();
+// 同一個執行個體的後續請求共用同一條連線。第一個請求才連線；連不上就清掉，下一個請求再試。
+let app: Promise<ReturnType<typeof createApp>> | undefined;
+
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  app ??= openDb(config.databaseUrl, undefined, config.databaseAuthToken).then((db) => createApp(db));
+  try {
+    await (await app)(req, res);
+  } catch (error) {
+    app = undefined;
+    throw error;
+  }
 }

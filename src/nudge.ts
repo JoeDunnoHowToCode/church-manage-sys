@@ -48,7 +48,7 @@ export async function runNudge(
 
 if (import.meta.filename === process.argv[1]) {
   loadEnv();
-  const db = await openDb(config.dbPath);
+  const db = await openDb(config.databaseUrl, undefined, config.databaseAuthToken);
   await refreshWindow(db, rollingWindow(new Date()));
   const sunday = process.argv[2] ?? formatDate(currentSunday(new Date()));
   const result = await runNudge(db, sunday);

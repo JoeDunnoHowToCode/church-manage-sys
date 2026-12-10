@@ -539,7 +539,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 
 export async function start(): Promise<void> {
   loadEnv();
-  const db = await openDb(config.dbPath);
+  const db = await openDb(config.databaseUrl, undefined, config.databaseAuthToken);
   await loadSettings(db); // 設定壞掉時在啟動當下就停，不要等到幹事打開後台
   await repo.refreshWindow(db, rollingWindow(new Date()));
   createServer(createApp(db)).listen(config.port, () => {
