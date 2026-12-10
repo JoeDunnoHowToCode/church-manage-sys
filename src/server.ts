@@ -392,6 +392,23 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const body = await readJsonBody(req);
         const anchor = String(body.anchor ?? '');
         if (!ISO_DATE.test(anchor)) throw new HttpError(400, '請選起算日');
+        const editId = Number(body.id ?? 0);
+        if (editId > 0) {
+          const result = await repo.updateRule(
+            db,
+            editId,
+            {
+              rrule: String(body.rrule),
+              anchor,
+              defaultTime: optionalText(body, 'defaultTime'),
+              defaultPlace: optionalText(body, 'defaultPlace'),
+            },
+            rollingWindow(now),
+            now,
+          );
+          if (!result) throw new HttpError(404, '找不到這條規則');
+          return json(res, 200, { id: editId, ...result });
+        }
         const id = await repo.addRule(db, {
           unitId: Number(body.unitId),
           category: 'meeting',
