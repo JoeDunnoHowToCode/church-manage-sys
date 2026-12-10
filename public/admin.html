@@ -11,6 +11,8 @@
 <header class="bar" style="margin: -16px -16px 16px">
   <strong>幹事後台</strong>
   <span id="headline" class="muted"></span>
+  <label>週報主日 <select id="pick"></select></label>
+  <button type="button" class="quiet" id="reload">重新整理</button>
   <nav class="tabs" role="tablist">
     <a role="tab" href="#week">本週</a>
     <a role="tab" href="#content">週報內容</a>
@@ -24,8 +26,6 @@
 
 <section id="tab-week" role="tabpanel">
 <div class="row">
-  <label>週報主日 <select id="pick"></select></label>
-  <button type="button" class="quiet" id="reload">重新整理</button>
   <button type="button" class="ghost" id="open">預覽列印</button>
   <button type="button" class="ghost" id="open-printed" hidden>看已出刊版本</button>
   <button type="button" class="primary" id="generate" style="width:auto">標記已出刊</button>
