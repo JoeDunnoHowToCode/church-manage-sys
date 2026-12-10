@@ -71,3 +71,8 @@ test('按鈕分三級：標記已出刊是主要、預覽列印是次要、重�
     assert.ok(classOf(id).includes('quiet'), `${id} 要是 quiet，現在是 ${classOf(id).join(' ')}`);
   }
 });
+
+test('主日選單與重新整理在頂列，切到哪個分頁都看得到', () => {
+  const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  for (const id of ['pick', 'reload']) assert.ok(header.includes(`id="${id}"`), `${id} 要在 <header> 裡`);
+});
