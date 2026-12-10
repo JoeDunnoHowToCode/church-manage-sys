@@ -12,8 +12,10 @@ export async function foreignKeysEnforced(db: Db): Promise<boolean> {
       "INSERT INTO member (line_user_id, display_name, unit_id, role) VALUES ('Ucheck-foreign-key', '外鍵檢查', -1, 'contributor')",
     );
     return false;
-  } catch {
-    return true;
+  } catch (error) {
+    // 只有外鍵錯誤才算擋下；其他錯誤（連線、表不見了）照實拋出，不能誤報有作用。
+    if (String(error).includes('FOREIGN KEY constraint failed')) return true;
+    throw error;
   } finally {
     await tx.rollback();
     tx.close();
