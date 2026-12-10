@@ -15,3 +15,16 @@ test('程式用到的每個 id，在 HTML 裡都剛好出現一次', () => {
     assert.equal(count, 1, `id="${id}" 出現 ${count} 次`);
   }
 });
+
+test('頂列有四個分頁，依序是本週、週報內容、單位與成員、設定', () => {
+  const tabs = [...html.matchAll(/<a\b([^>]*\brole="tab"[^>]*)>([^<]*)/g)].map((m) => [
+    /href="([^"]*)"/.exec(m[1])?.[1],
+    m[2].trim(),
+  ]);
+  assert.deepEqual(tabs, [
+    ['#week', '本週'],
+    ['#content', '週報內容'],
+    ['#setup', '單位與成員'],
+    ['#settings', '設定'],
+  ]);
+});
