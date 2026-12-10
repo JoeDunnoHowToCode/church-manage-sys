@@ -1,14 +1,14 @@
 // 週四催稿。只推給還沒確認的單位，取代幹事一個一個私訊追人。
-// 由外部排程每週四呼叫一次：node src/nudge.ts
+// 正式環境由 Vercel 排程呼叫 /api/cron/nudge；本機可手動執行：node src/nudge.ts
 import { config, loadEnv } from './config.ts';
 import { openDb, type Db } from './db.ts';
 import { pushText } from './line.ts';
 import { listMembers, pendingUnits, refreshWindow, type Member } from './repo.ts';
 import { currentSunday, formatDate, rollingWindow, type IsoDate } from './week.ts';
 
-export function nudgeTargets(db: Db, sunday: IsoDate): Member[] {
-  const pending = new Set(pendingUnits(db, sunday).map((unit) => unit.id));
-  return listMembers(db).filter(
+export async function nudgeTargets(db: Db, sunday: IsoDate): Promise<Member[]> {
+  const pending = new Set((await pendingUnits(db, sunday)).map((unit) => unit.id));
+  return (await listMembers(db)).filter(
     (member) => member.unitId !== null && pending.has(member.unitId),
   );
 }
@@ -24,14 +24,18 @@ export function nudgeText(member: Member, sunday: IsoDate, liffUrl: string): str
   ].join('\n');
 }
 
-export async function runNudge(db: Db, sunday: IsoDate): Promise<{ sent: number; failed: number }> {
+export async function runNudge(
+  db: Db,
+  sunday: IsoDate,
+  push = pushText,
+): Promise<{ sent: number; failed: number }> {
   const liffUrl = `https://liff.line.me/${config.liffId}`;
   let sent = 0;
   let failed = 0;
 
-  for (const member of nudgeTargets(db, sunday)) {
+  for (const member of await nudgeTargets(db, sunday)) {
     try {
-      await pushText(member.lineUserId, nudgeText(member, sunday, liffUrl));
+      await push(member.lineUserId, nudgeText(member, sunday, liffUrl));
       sent += 1;
     } catch (error) {
       // 一個人推不出去不該中斷其他人的通知。
@@ -44,8 +48,8 @@ export async function runNudge(db: Db, sunday: IsoDate): Promise<{ sent: number;
 
 if (import.meta.filename === process.argv[1]) {
   loadEnv();
-  const db = openDb(config.dbPath);
-  refreshWindow(db, rollingWindow(new Date()));
+  const db = await openDb(config.databaseUrl, undefined, config.databaseAuthToken);
+  await refreshWindow(db, rollingWindow(new Date()));
   const sunday = process.argv[2] ?? formatDate(currentSunday(new Date()));
   const result = await runNudge(db, sunday);
   console.log(`${sunday} 催稿：送出 ${result.sent} 則，失敗 ${result.failed} 則`);

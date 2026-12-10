@@ -18,11 +18,13 @@ export const config = {
   get port() {
     return Number(process.env.PORT ?? 3000);
   },
-  get dbPath() {
-    return process.env.DB_PATH ?? 'bulletin.db';
+  // 本機是檔案（file:bulletin.db），正式環境是 Turso 的 libsql:// 網址。
+  get databaseUrl() {
+    return process.env.DATABASE_URL ?? 'file:bulletin.db';
   },
-  get settingsPath() {
-    return process.env.SETTINGS_PATH ?? 'settings.json';
+  // Turso 的存取權杖；本機檔案不需要。
+  get databaseAuthToken() {
+    return process.env.DATABASE_AUTH_TOKEN || undefined;
   },
   get churchName() {
     return process.env.CHURCH_NAME ?? '教會';
@@ -38,5 +40,9 @@ export const config = {
   },
   get adminToken() {
     return required('ADMIN_TOKEN');
+  },
+  // Vercel 排程呼叫時帶的權杖。沒設定時排程端點一律拒絕，不是不檢查。
+  get cronSecret() {
+    return process.env.CRON_SECRET ?? '';
   },
 };

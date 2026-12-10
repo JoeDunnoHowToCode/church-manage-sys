@@ -1,9 +1,9 @@
 // 匯出。系統壞掉或沒人維護時，幹事拿這些檔案回去用 Word 排版就能照常出刊。
-import type { Db } from './db.ts';
+import { type Db, all } from './db.ts';
 import { itemsForWeek } from './repo.ts';
 import type { IsoDate } from './week.ts';
 
-const TABLES = ['unit', 'member', 'week', 'rule', 'item', 'confirmation', 'placeholder', 'bulletin_snapshot'];
+const TABLES = ['unit', 'member', 'week', 'rule', 'item', 'confirmation', 'placeholder', 'bulletin_snapshot', 'setting'];
 
 // Excel 在 Windows 預設用系統編碼讀 CSV，沒有 BOM 中文會變亂碼。
 const BOM = '\uFEFF';
@@ -19,9 +19,9 @@ export function csvRows(rows: unknown[][]): string {
 }
 
 // 單週的項目，欄位順序照週報上的閱讀順序。
-export function weekCsv(db: Db, sunday: IsoDate): string {
+export async function weekCsv(db: Db, sunday: IsoDate): Promise<string> {
   const header = ['分類', '單位', '日期', '時間', '地點', '主題', '主理', '內文'];
-  const rows = itemsForWeek(db, sunday).map((item) => [
+  const rows = (await itemsForWeek(db, sunday)).map((item) => [
     item.category,
     item.unitName,
     item.eventDate,
@@ -35,10 +35,10 @@ export function weekCsv(db: Db, sunday: IsoDate): string {
 }
 
 // 全庫傾印，作為離線備份。資料庫檔案本身也可以直接複製。
-export function dumpJson(db: Db): string {
+export async function dumpJson(db: Db): Promise<string> {
   const dump: Record<string, unknown[]> = {};
   for (const table of TABLES) {
-    dump[table] = db.prepare(`SELECT * FROM ${table}`).all();
+    dump[table] = await all(db, `SELECT * FROM ${table}`);
   }
   return JSON.stringify(dump, null, 2);
 }

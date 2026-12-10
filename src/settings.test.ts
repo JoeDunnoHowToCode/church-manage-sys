@@ -1,37 +1,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { openDb, run } from './db.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 
-function settingsPath(content?: string): string {
-  const path = join(mkdtempSync(join(tmpdir(), 'settings-')), 'settings.json');
-  if (content !== undefined) writeFileSync(path, content);
-  return path;
-}
+// 設定存在資料庫的 setting 表：Vercel 上的檔案是唯讀的，寫不了 settings.json。
+test('存了保留天數之後，重新開啟資料庫讀得到同一個值', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'settings-')), 'bulletin.db');
+  const first = await openDb(file);
+  await saveSettings(first, { snapshotRetentionDays: 30 });
+  first.close();
 
-test('沒有 settings.json 時使用預設值', () => {
-  assert.deepEqual(loadSettings(settingsPath()), { snapshotRetentionDays: 0 });
+  const db = await openDb(file);
+
+  assert.equal((await loadSettings(db)).snapshotRetentionDays, 30);
 });
 
-test('settings.json 裡的值優先於預設值', () => {
-  assert.equal(loadSettings(settingsPath('{ "snapshotRetentionDays": 30 }')).snapshotRetentionDays, 30);
+test('沒存過設定時，讀到 settings.example.json 的預設值', async () => {
+  const db = await openDb(':memory:');
+
+  assert.deepEqual(await loadSettings(db), { snapshotRetentionDays: 0 });
 });
 
-test('settings.json 缺少某個欄位時，用預設值補上', () => {
-  assert.equal(loadSettings(settingsPath('{ "somethingElse": true }')).snapshotRetentionDays, 0);
-});
+// 保留期限牽涉刪除快照，值壞掉就停下來，不靜默改用預設值。
+test('資料庫裡的保留天數不合法時拋出錯誤，不改用預設值', async () => {
+  const db = await openDb(':memory:');
+  await run(db, "INSERT INTO setting (key, value) VALUES ('snapshotRetentionDays', '45')");
 
-test('settings.json 不是合法 JSON 時，丟出寫明檔案路徑的錯誤', () => {
-  const path = settingsPath('{ snapshotRetentionDays: 30');
-  assert.throws(() => loadSettings(path), (error: Error) => error.message.includes(path));
-});
-
-test('寫入設定時，不認得的欄位原樣保留', () => {
-  const path = settingsPath('{ "futureOption": "keep me", "snapshotRetentionDays": 0 }');
-
-  saveSettings(path, { snapshotRetentionDays: 30 });
-
-  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { futureOption: 'keep me', snapshotRetentionDays: 30 });
+  await assert.rejects(loadSettings(db), /snapshotRetentionDays/);
 });

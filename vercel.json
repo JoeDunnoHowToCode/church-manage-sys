@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "regions": ["hnd1"],
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "{public/**,db/**,settings.example.json}"
+    }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
+  "crons": [{ "path": "/api/cron/nudge", "schedule": "0 2 * * 4" }]
+}

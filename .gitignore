@@ -3,6 +3,4 @@ node_modules/
 *.db-journal
 dist/
 .env
-settings.json
-settings.json.tmp
-demo-settings.json
+.env.turso

@@ -16,7 +16,8 @@
 
 ## 需求
 
-Node 24 以上。資料庫是 Node 內建的 SQLite，不需要另外安裝任何服務。
+Node 24 以上。資料庫是 SQLite：本機是一個檔案（預設 `bulletin.db`），正式環境是 Turso（雲端版 SQLite），
+兩邊用同一套 SQL，由 `@libsql/client` 連線。本機開發不需要另外安裝任何服務。
 
 ```bash
 npm install
@@ -27,8 +28,8 @@ npm test
 
 複製 `.env.example` 成 `.env` 並填入。`.env` 不會進版控。
 
-幹事在後台改的設定（目前只有出刊版本保留期限）存在 `settings.json`，同樣不進版控；
-沒有這個檔案時使用 `settings.example.json` 裡的預設值。`settings.json` 不是合法 JSON 時系統拒絕啟動。
+幹事在後台改的設定（目前只有出刊版本保留期限）存在資料庫的 `setting` 表；
+沒設定過時使用 `settings.example.json` 裡的預設值。值不合法時系統拒絕啟動。
 
 | 變數 | 取得方式 | 缺少時的影響 |
 | --- | --- | --- |
@@ -37,7 +38,9 @@ npm test
 | `LINE_CHANNEL_ACCESS_TOKEN` | LINE 官方帳號啟用 Messaging API 後，該 channel 的 Messaging API 分頁發行長期權杖 | 只有催稿推播不能用，其餘照常 |
 | `ADMIN_TOKEN` | 自行產生一串長亂碼 | 幹事後台進不去 |
 | `CHURCH_NAME` | 印在週報抬頭 | 顯示為「教會」 |
-| `SETTINGS_PATH` | `settings.json` 放在哪裡，預設是專案根目錄 | 使用預設位置 |
+| `DATABASE_URL` | 本機填 `file:bulletin.db`；正式環境填 Turso 資料庫的 `libsql://` 網址 | 使用本機的 `bulletin.db` |
+| `DATABASE_AUTH_TOKEN` | Turso 資料庫的存取權杖；本機檔案不用填 | 連不上 Turso |
+| `CRON_SECRET` | 自行產生一串長亂碼；Vercel 排程呼叫催稿時會自動帶上 | 排程催稿一律被拒絕 |
 
 ### 兩個 channel 必須在同一個 provider 底下
 
@@ -86,18 +89,36 @@ npm run demo
 
 | 時間 | 誰 | 做什麼 |
 | --- | --- | --- |
-| 週四 | 系統 | 推播給尚未確認的單位（`npm run nudge`，由外部排程觸發） |
+| 週四 | 系統 | 推播給尚未確認的單位（Vercel 排程在台北 10:00–10:59 之間呼叫 `/api/cron/nudge`） |
 | 週四 | 各單位 | 點開確認頁，按「沒有異動」或改內容 |
 | 週五 18:00 | 系統 | 截稿。沒回覆的沿用已審核的計畫 |
 | 週五 | 幹事 | 後台只看「上次出刊後改過的項目」 |
 | 週六 | 幹事 | 貼上財務、聖工分擔、禮拜程序，列印，按「標記已出刊」 |
 | 週日 | — | 使用；視野前進一格 |
 
-排程設定（Windows 工作排程器或 cron）每週四執行：
+排程寫在 `vercel.json` 的 `crons`，部署到 Vercel 後自動生效。Vercel 排程用 UTC，
+`0 2 * * 4` 就是台北週四 10:00；免費方案（Hobby）會在那一小時內的任一時間觸發。
+不在 Vercel 上跑時，可以在本機手動推播：
 
 ```bash
 npm run nudge
 ```
+
+## 部署到 Vercel＋Turso
+
+1. 在 [Turso](https://turso.tech) 建立資料庫，區域選東京附近，取得 `libsql://` 網址並產生存取權杖。
+   第一次有人打開網站時，系統會自動建好所有資料表。
+2. 在 [Vercel](https://vercel.com) 匯入這個 GitHub repo。`vercel.json` 已經設定好：
+   所有路徑轉給 `api/index.ts`、函式放在東京（`hnd1`）、每週四的催稿排程。
+3. 在 Vercel 專案的 Environment Variables 填入上面設定表的所有變數，
+   其中 `DATABASE_URL`、`DATABASE_AUTH_TOKEN` 用第 1 步拿到的值。
+4. 部署完成後確認 Turso 上的外鍵檢查有作用（在自己電腦上，用同樣的兩個變數執行）：
+
+   ```bash
+   node scripts/check-turso.ts
+   ```
+
+5. LINE Developers 後台把 LIFF 的 Endpoint URL 改成 `https://<Vercel 給的網址>/liff`。
 
 ## 初次設定順序
 
@@ -122,9 +143,8 @@ npm run nudge
 
 ## 這個系統壞掉的時候
 
-完整備份是兩個檔案：`DB_PATH` 指到的資料庫，以及 `SETTINGS_PATH` 指到的 `settings.json`。
-出刊版本存在資料庫裡，但「全庫備份」的 JSON 不含出刊版本（含貼圖，檔案會很大）。
-後台的「全庫備份」會匯出 JSON，「匯出 CSV」會給幹事一份可直接貼進 Word
+完整備份就是資料庫本身（本機的 `bulletin.db`，或 Turso 上的資料庫），設定與出刊版本都在裡面。
+後台的「全庫備份」會匯出 JSON，包含出刊版本與設定；「匯出 CSV」會給幹事一份可直接貼進 Word
 的當週內容。系統沒人維護時，照這條路走就能繼續出刊。
 
 ## 已知待確認
