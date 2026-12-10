@@ -35,7 +35,7 @@ import {
   taipeiNow,
   updateItem,
 } from './repo.ts';
-import { weekCsv, csvCell } from './export.ts';
+import { weekCsv, csvCell, dumpJson } from './export.ts';
 
 const WINDOW = rollingWindow(parseDate('2026-08-02'));
 
@@ -374,4 +374,14 @@ test('保留期限設為 0（永不刪除）時，任何快照都不會被刪除
 
   assert.equal(removed, 0);
   assert.equal(snapshotFor(db, '2026-08-02'), '<p>8/02</p>');
+});
+
+test('全庫備份包含出刊快照', () => {
+  const { db } = seeded();
+  saveSnapshot(db, '2026-08-02', '<p>出刊版</p>');
+
+  const dump = JSON.parse(dumpJson(db));
+
+  assert.equal(dump.bulletin_snapshot?.length, 1);
+  assert.equal(dump.bulletin_snapshot[0].html, '<p>出刊版</p>');
 });
