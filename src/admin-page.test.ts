@@ -57,3 +57,17 @@ test('「單位與成員」分頁放單位清單與新增、成員綁定', () =>
 test('「設定」分頁放重複規則、出刊版本保留期限、匯出 CSV、全庫備份', () => {
   assertInPanel('settings', ['rules', 'add-rule', 'retention', 'csv', 'dump']);
 });
+
+/** 取出 id 對應那個標籤的 class 屬性。 */
+function classOf(id: string): string[] {
+  const tag = new RegExp(`<[^>]*\\bid="${id}"[^>]*>`).exec(html)?.[0] ?? '';
+  return (/class="([^"]*)"/.exec(tag)?.[1] ?? '').split(/\s+/);
+}
+
+test('按鈕分三級：標記已出刊是主要、預覽列印是次要、重新整理／CSV／備份是不常用', () => {
+  assert.ok(classOf('generate').includes('primary'), 'generate 要是 primary');
+  assert.ok(classOf('open').includes('ghost'), 'open 要是 ghost');
+  for (const id of ['reload', 'csv', 'dump']) {
+    assert.ok(classOf(id).includes('quiet'), `${id} 要是 quiet，現在是 ${classOf(id).join(' ')}`);
+  }
+});
