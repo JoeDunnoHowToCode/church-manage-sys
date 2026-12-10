@@ -509,3 +509,15 @@ test('排程催稿沒帶或帶錯權杖時回 401，不推播', async () => {
 
   assert.deepEqual(pushed, []);
 });
+
+test('伺服器沒設定 CRON_SECRET 時，排程催稿一律回 401', async () => {
+  pushed.length = 0;
+  delete process.env.CRON_SECRET;
+  try {
+    assert.equal((await cron('Bearer ')).status, 401);
+    assert.equal((await cron('Bearer undefined')).status, 401);
+  } finally {
+    process.env.CRON_SECRET = 'test-cron-secret';
+  }
+  assert.deepEqual(pushed, []);
+});
