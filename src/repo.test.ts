@@ -34,6 +34,7 @@ import {
   syncSkeletons,
   taipeiNow,
   updateItem,
+  updateRule,
 } from './repo.ts';
 import { weekCsv, csvCell, dumpJson } from './export.ts';
 import { saveSettings } from './settings.ts';
@@ -336,6 +337,76 @@ test('停用規則時，有人改過任何欄位的場次保留，已截稿的�
   assert.equal(removed, 11);
   assert.ok(await itemById(db, edited.id));
   assert.equal((await itemsForWeek(db, '2026-08-02')).some((item) => item.ruleId === rule.id), true);
+});
+
+test('修改規則時間：未截稿的空白場次換成新時間，已截稿的週不變', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  await markGenerated(db, '2026-08-02');
+  const rule = (await activeRules(db))[0];
+
+  await updateRule(db, rule.id, { ...rule, defaultTime: '13:00' }, WINDOW, BEFORE_FIRST_DEADLINE);
+
+  const timeOn = async (sunday: string) =>
+    (await itemsForWeek(db, sunday)).find((item) => item.ruleId === rule.id)?.eventTime;
+  assert.equal(await timeOn('2026-08-09'), '13:00');
+  assert.equal(await timeOn('2026-08-02'), '12:30');
+  assert.equal((await activeRules(db))[0].defaultTime, '13:00');
+});
+
+test('修改規則時間：已填主題、時間還是舊預設的場次跟著改，主題保留', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  const rule = (await activeRules(db))[0];
+  const filled = (await itemsForWeek(db, '2026-08-16')).find((item) => item.ruleId === rule.id)!;
+  await updateItem(db, filled.id, { topic: '詩歌分享' }, ADMIN);
+
+  await updateRule(db, rule.id, { ...rule, defaultTime: '13:00', defaultPlace: '副堂' }, WINDOW, BEFORE_FIRST_DEADLINE);
+
+  const after = (await itemById(db, filled.id))!;
+  assert.equal(after.eventTime, '13:00');
+  assert.equal(after.place, '副堂');
+  assert.equal(after.topic, '詩歌分享');
+});
+
+test('修改規則時間：時間被個別改過的場次不動', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  const rule = (await activeRules(db))[0];
+  const special = (await itemsForWeek(db, '2026-08-16')).find((item) => item.ruleId === rule.id)!;
+  await updateItem(db, special.id, { eventTime: '19:00' }, ADMIN);
+
+  await updateRule(db, rule.id, { ...rule, defaultTime: '13:00' }, WINDOW, BEFORE_FIRST_DEADLINE);
+
+  assert.equal((await itemById(db, special.id))!.eventTime, '19:00');
+});
+
+test('規則從週日改成週六：空白週日刪掉、產生週六場次，已填的週日留著並計入 stranded，已出刊的週不加', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  await markGenerated(db, '2026-08-02');
+  const rule = (await activeRules(db))[0];
+  const filled = (await itemsForWeek(db, '2026-08-16')).find((item) => item.ruleId === rule.id)!;
+  await updateItem(db, filled.id, { topic: '詩歌分享' }, ADMIN);
+
+  const result = await updateRule(db, rule.id, { ...rule, rrule: 'FREQ=WEEKLY;BYDAY=SA' }, WINDOW, BEFORE_FIRST_DEADLINE);
+
+  const datesIn = async (sunday: string) =>
+    (await itemsForWeek(db, sunday)).filter((item) => item.ruleId === rule.id).map((item) => item.eventDate);
+  assert.deepEqual(await datesIn('2026-08-02'), ['2026-08-02']);
+  // 週報的一週是主日到週六，所以週六 8/15 屬於 8/09 那一期。
+  assert.deepEqual(await datesIn('2026-08-09'), ['2026-08-15']);
+  assert.deepEqual((await datesIn('2026-08-16')).sort(), ['2026-08-16', '2026-08-22']);
+  assert.equal(result!.stranded, 1);
+});
+
+test('修改不存在的規則回傳 null，什麼都不改', async () => {
+  const { db } = await seeded();
+  await syncSkeletons(db, WINDOW);
+  const rule = (await activeRules(db))[0];
+
+  assert.equal(await updateRule(db, 999, { ...rule, defaultTime: '13:00' }, WINDOW, BEFORE_FIRST_DEADLINE), null);
+  assert.equal((await activeRules(db))[0].defaultTime, '12:30');
 });
 
 test('停用單位時，它所有規則的未來空白場次一併刪除', async () => {

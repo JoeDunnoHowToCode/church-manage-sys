@@ -171,6 +171,7 @@
   <label>時間 <input id="r-time" placeholder="12:30" size="6"></label>
   <label>地點 <input id="r-place" placeholder="三樓大教室"></label>
   <button type="button" class="ghost" id="add-rule">新增規則</button>
+  <button type="button" class="ghost" id="cancel-rule" hidden>取消</button>
 </div>
 <table><thead><tr><th>ID</th><th>單位</th><th>週期</th><th>時間</th><th>地點</th><th></th></tr></thead><tbody id="rules"></tbody></table>
 </div>
@@ -491,8 +492,38 @@ async function loadSetup() {
   const unitNames = Object.fromEntries(units.map((u) => [u.id, u.name]));
   for (const r of (await api('/api/admin/rules')).rules) {
     rules.append(row([r.id, unitNames[r.unitId], ruleLabels[r.rrule] || r.rrule, r.defaultTime, r.defaultPlace,
-      deactivateButton(unitNames[r.unitId] + '的這條規則', '/api/admin/rule/deactivate', r.id)]));
+      el('span', {},
+        el('button', { type: 'button', class: 'ghost small', text: '編輯', onclick: () => editRule(r) }),
+        ' ',
+        deactivateButton(unitNames[r.unitId] + '的這條規則', '/api/admin/rule/deactivate', r.id))]));
   }
+}
+
+// 編輯規則沿用新增的表單：填入這條規則的值，按鈕改成「儲存修改」。單位不能改，要換單位就停用再新增。
+let editingRule = null;
+function editRule(rule) {
+  editingRule = rule;
+  $('r-unit').value = rule.unitId;
+  $('r-unit').disabled = true;
+  if (![...$('r-rrule').options].some((o) => o.value === rule.rrule)) {
+    $('r-rrule').append(el('option', { value: rule.rrule, text: rule.rrule }));
+  }
+  $('r-rrule').value = rule.rrule;
+  $('r-anchor').value = rule.anchor;
+  $('r-time').value = rule.defaultTime || '';
+  $('r-place').value = rule.defaultPlace || '';
+  $('add-rule').textContent = '儲存修改';
+  $('cancel-rule').hidden = false;
+  $('r-rrule').focus();
+}
+
+function resetRuleForm() {
+  editingRule = null;
+  $('r-unit').disabled = false;
+  $('r-time').value = '';
+  $('r-place').value = '';
+  $('add-rule').textContent = '新增規則';
+  $('cancel-rule').hidden = true;
 }
 
 // 停用不能復原，只能重新新增，所以先確認。單位與規則會一併移除還沒有人填過的未來空白場次。
@@ -587,6 +618,20 @@ on('add-member', async () => {
 });
 
 on('add-rule', async () => {
+  if (editingRule) {
+    const result = await api('/api/admin/rule', { method: 'POST', body: JSON.stringify({
+      id: editingRule.id,
+      rrule: $('r-rrule').value,
+      anchor: $('r-anchor').value,
+      defaultTime: $('r-time').value.trim() || null,
+      defaultPlace: $('r-place').value.trim() || null,
+    })});
+    notify('已修改規則：重新產生 ' + result.added + ' 筆、移除 ' + result.removed + ' 筆空白場次'
+      + (result.stranded ? '。有 ' + result.stranded + ' 場已填內容的聚會不在新週期上，沒有刪除，請到「週報內容」分頁處理' : ''));
+    resetRuleForm();
+    await load();
+    return;
+  }
   const result = await api('/api/admin/rule', { method: 'POST', body: JSON.stringify({
     unitId: $('r-unit').value,
     rrule: $('r-rrule').value,
@@ -597,6 +642,8 @@ on('add-rule', async () => {
   notify('新增規則，產生了 ' + result.skeletonsAdded + ' 筆骨架');
   await load();
 });
+
+on('cancel-rule', () => resetRuleForm());
 
 // 分頁：網址的 # 記住目前在哪一頁，重新整理也停在同一頁；沒有或不認得就回到「本週」。
 // 分頁區塊的 id 是 tab-week，和 #week 不同名，瀏覽器才不會自動捲到區塊、把頂列捲走。

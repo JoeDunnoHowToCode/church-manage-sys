@@ -2,7 +2,7 @@
 import type { Transaction } from '@libsql/client';
 import { type Db, type Exec, all, bool, get, now, run } from './db.ts';
 import { TAIPEI_OFFSET_MS, addDays, deadlineFor, formatDate, isoWeek, parseDate, taipeiDate, type IsoDate } from './week.ts';
-import { expandAll, type Rule } from './skeleton.ts';
+import { expand, expandAll, type Rule } from './skeleton.ts';
 import { occasionFor } from './calendar.ts';
 
 export interface Unit {
@@ -162,7 +162,63 @@ async function removeUntouchedSkeletons(db: Exec, ruleId: number, at: Date): Pro
   return removed;
 }
 
-export async function activeRules(db: Db): Promise<Rule[]> {
+export type RuleFields = Pick<Rule, 'rrule' | 'anchor' | 'defaultTime' | 'defaultPlace'>;
+
+export interface RuleUpdate {
+  removed: number; // 刪掉的空白場次
+  added: number; // 照新規則產生的場次
+  stranded: number; // 已有人填內容、但日期不在新週期上的場次，留給幹事處理
+}
+
+// 修改規則，並重整還沒截稿的場次：沒人動過的空白場次刪掉，再照新規則重新產生。
+// 沒有這條規則或已停用時回傳 null。
+export async function updateRule(
+  db: Db,
+  id: number,
+  fields: RuleFields,
+  window: Date[],
+  at = new Date(),
+): Promise<RuleUpdate | null> {
+  return inTransaction(db, async (tx) => {
+    const before = await get<{ defaultTime: string | null; defaultPlace: string | null }>(
+      tx,
+      'SELECT default_time AS defaultTime, default_place AS defaultPlace FROM rule WHERE id = ? AND active = 1',
+      id,
+    );
+    if (!before) return null;
+    await run(
+      tx,
+      'UPDATE rule SET rrule = ?, anchor = ?, default_time = ?, default_place = ? WHERE id = ?',
+      fields.rrule,
+      fields.anchor,
+      fields.defaultTime,
+      fields.defaultPlace,
+      id,
+    );
+    const removed = await removeUntouchedSkeletons(tx, id, at);
+    // 已截稿或已出刊的週一律不動，所以只在還沒截稿的週裡重新產生。
+    const open: Date[] = [];
+    for (const sunday of window) if (!(await isLocked(tx, formatDate(sunday), at))) open.push(sunday);
+    const rule = (await activeRules(tx)).find((r) => r.id === id)!;
+    const scheduled = new Set(expand(rule, open).map((s) => s.eventDate));
+    // 有人填過的場次：時間、地點還是舊預設就換成新的；個別改過的是特例，不動。
+    const filled = await all<{ id: number; sunday: IsoDate; eventDate: IsoDate }>(
+      tx,
+      'SELECT id, start_sunday AS sunday, event_date AS eventDate FROM item WHERE rule_id = ?',
+      id,
+    );
+    let stranded = 0;
+    for (const item of filled) {
+      if (await isLocked(tx, item.sunday, at)) continue;
+      if (!scheduled.has(item.eventDate)) stranded += 1;
+      await run(tx, 'UPDATE item SET event_time = ? WHERE id = ? AND event_time IS ?', fields.defaultTime, item.id, before.defaultTime);
+      await run(tx, 'UPDATE item SET place = ? WHERE id = ? AND place IS ?', fields.defaultPlace, item.id, before.defaultPlace);
+    }
+    return { removed, added: await syncSkeletons(tx, open), stranded };
+  });
+}
+
+export async function activeRules(db: Exec): Promise<Rule[]> {
   return all<Rule>(
     db,
     `SELECT r.id, r.unit_id AS unitId, r.category, r.rrule, r.anchor,
@@ -173,7 +229,7 @@ export async function activeRules(db: Db): Promise<Rule[]> {
 }
 
 // 把規則展開成骨架寫入。唯一索引擋掉重複，所以這個動作可以重跑。
-export async function syncSkeletons(db: Db, window: Date[]): Promise<number> {
+export async function syncSkeletons(db: Exec, window: Date[]): Promise<number> {
   const skeletons = expandAll(await activeRules(db), window);
   const stamp = now();
   let inserted = 0;
