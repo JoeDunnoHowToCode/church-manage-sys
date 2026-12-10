@@ -13,3 +13,7 @@ test('push 新 commit 時，之前已審過 3 次，不跑，原因寫出上限�
   assert.match(decision.reason, /已自動審查 3 次/);
   assert.match(decision.reason, /切草稿再切回可審查/);
 });
+
+test('push 新 commit 時，之前審過 2 次，第 3 次要跑', () => {
+  assert.equal(shouldReview('synchronize', 2).run, true);
+});
