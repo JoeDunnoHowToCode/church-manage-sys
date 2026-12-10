@@ -1,6 +1,6 @@
 // 資料存取。每個函式都對應一個週報流程上的動作，不做通用 ORM。
 import { type Db, bool, now } from './db.ts';
-import { deadlineFor, formatDate, isoWeek, parseDate, type IsoDate } from './week.ts';
+import { TAIPEI_OFFSET_MS, addDays, deadlineFor, formatDate, isoWeek, parseDate, taipeiDate, type IsoDate } from './week.ts';
 import { expandAll, type Rule } from './skeleton.ts';
 import { occasionFor } from './calendar.ts';
 
@@ -67,11 +67,44 @@ export function ensureWeeks(db: Db, window: Date[]): number {
   return added;
 }
 
+// 同名的單位已存在（包括停用的）就更新分類並恢復使用，讓停用後能用原名重新新增。
 export function addUnit(db: Db, name: string, category: Unit['category']): number {
-  const result = db
-    .prepare('INSERT INTO unit (name, category) VALUES (?, ?)')
-    .run(name, category);
-  return Number(result.lastInsertRowid);
+  const row = db
+    .prepare(
+      `INSERT INTO unit (name, category) VALUES (?, ?)
+       ON CONFLICT(name) DO UPDATE SET category = excluded.category, active = 1
+       RETURNING id`,
+    )
+    .get(name, category) as { id: number };
+  return row.id;
+}
+
+// 停用而不刪除：過去的週報與代填率還要查得到這個單位。它的規則一併停用並清理空白場次。
+// 回傳刪除的場次筆數；沒有這個單位時回傳 null。
+export function deactivateUnit(db: Db, id: number, at = new Date()): number | null {
+  return inTransaction(db, () => {
+    if (db.prepare('UPDATE unit SET active = 0 WHERE id = ?').run(id).changes === 0) return null;
+    const rules = db.prepare('SELECT id FROM rule WHERE unit_id = ? AND active = 1').all(id) as { id: number }[];
+    let removed = 0;
+    for (const rule of rules) {
+      db.prepare('UPDATE rule SET active = 0 WHERE id = ?').run(rule.id);
+      removed += removeUntouchedSkeletons(db, rule.id, at);
+    }
+    return removed;
+  });
+}
+
+// 沒有這筆資料時 fn 回傳 null，交易照樣退回，不留下任何改動。
+function inTransaction<T>(db: Db, fn: () => T | null): T | null {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec(result === null ? 'ROLLBACK' : 'COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 export function listUnits(db: Db): Unit[] {
@@ -104,12 +137,36 @@ export function addRule(db: Db, rule: Omit<Rule, 'id'>): number {
   return Number(result.lastInsertRowid);
 }
 
+// 停用規則，並刪掉它已經產生、但還沒截稿也從沒有人動過的空白場次（D4-A），
+// 否則那些場次會照樣印在週報上。回傳刪除的筆數；沒有這條規則時回傳 null。
+export function deactivateRule(db: Db, id: number, at = new Date()): number | null {
+  return inTransaction(db, () => {
+    if (db.prepare('UPDATE rule SET active = 0 WHERE id = ?').run(id).changes === 0) return null;
+    return removeUntouchedSkeletons(db, id, at);
+  });
+}
+
+// updated_via 仍是 system 代表團契與幹事都沒改過任何欄位；改過的一律保留。
+function removeUntouchedSkeletons(db: Db, ruleId: number, at: Date): number {
+  const untouched = db
+    .prepare("SELECT id, start_sunday AS sunday FROM item WHERE rule_id = ? AND updated_via = 'system'")
+    .all(ruleId) as { id: number; sunday: IsoDate }[];
+  const remove = db.prepare('DELETE FROM item WHERE id = ?');
+  let removed = 0;
+  for (const item of untouched) {
+    if (isLocked(db, item.sunday, at)) continue;
+    removed += Number(remove.run(item.id).changes);
+  }
+  return removed;
+}
+
 export function activeRules(db: Db): Rule[] {
   return db
     .prepare(
-      `SELECT id, unit_id AS unitId, category, rrule, anchor,
-              default_time AS defaultTime, default_place AS defaultPlace
-       FROM rule WHERE active = 1 ORDER BY id`,
+      `SELECT r.id, r.unit_id AS unitId, r.category, r.rrule, r.anchor,
+              r.default_time AS defaultTime, r.default_place AS defaultPlace
+       FROM rule r JOIN unit u ON u.id = r.unit_id
+       WHERE r.active = 1 AND u.active = 1 ORDER BY r.id`,
     )
     .all() as unknown as Rule[];
 }
@@ -318,12 +375,37 @@ export function changedSince(db: Db, sunday: IsoDate): Item[] {
   );
 }
 
-export function markGenerated(db: Db, sunday: IsoDate): void {
-  db.prepare('UPDATE week SET generated_at = ?, locked = ? WHERE sunday = ?').run(
+// 回傳 false 表示沒有這一週。
+export function markGenerated(db: Db, sunday: IsoDate): boolean {
+  const result = db.prepare('UPDATE week SET generated_at = ?, locked = ? WHERE sunday = ?').run(
     now(),
     bool(true),
     sunday,
   );
+  return result.changes > 0;
+}
+
+// 出刊快照。排版在 render.ts，它依賴這個模組，所以由呼叫端排好再傳進來。
+export function saveSnapshot(db: Db, sunday: IsoDate, html: string): void {
+  db.prepare(
+    `INSERT INTO bulletin_snapshot (sunday, html, generated_at) VALUES (?, ?, ?)
+     ON CONFLICT(sunday) DO UPDATE SET html = excluded.html, generated_at = excluded.generated_at`,
+  ).run(sunday, html, now());
+}
+
+export function snapshotFor(db: Db, sunday: IsoDate): string | null {
+  const row = db.prepare('SELECT html FROM bulletin_snapshot WHERE sunday = ?').get(sunday) as
+    | { html: string }
+    | undefined;
+  return row?.html ?? null;
+}
+
+// 刪掉主日早於「台灣的今天減 N 天」的快照。只刪快照，週報資料還在，即時版照樣打得開。
+// 0 代表永不刪除。
+export function pruneSnapshots(db: Db, retentionDays: number, at = new Date()): number {
+  if (retentionDays <= 0) return 0;
+  const cutoff = formatDate(addDays(taipeiDate(at), -retentionDays));
+  return Number(db.prepare('DELETE FROM bulletin_snapshot WHERE sunday < ?').run(cutoff).changes);
 }
 
 export interface Member {
@@ -346,15 +428,23 @@ export function addMember(
   unitId: number | null,
   role: Member['role'],
 ): number {
-  const result = db
+  // upsert 走更新路徑時 lastInsertRowid 不會變，所以用 RETURNING 取回實際那一列的 id。
+  const row = db
     .prepare(
       `INSERT INTO member (line_user_id, display_name, unit_id, role) VALUES (?, ?, ?, ?)
        ON CONFLICT(line_user_id) DO UPDATE SET display_name = excluded.display_name,
                                                unit_id = excluded.unit_id,
-                                               role = excluded.role`,
+                                               role = excluded.role,
+                                               active = 1
+       RETURNING id`,
     )
-    .run(lineUserId, displayName, unitId, role);
-  return Number(result.lastInsertRowid);
+    .get(lineUserId, displayName, unitId, role) as { id: number };
+  return row.id;
+}
+
+// 回傳 false 表示沒有這位成員。
+export function deactivateMember(db: Db, id: number): boolean {
+  return db.prepare('UPDATE member SET active = 0 WHERE id = ?').run(id).changes > 0;
 }
 
 export function memberByLineId(db: Db, lineUserId: string): Member | null {
@@ -396,8 +486,7 @@ export function weekSeq(db: Db, sunday: IsoDate): number {
   return weekRow(db, sunday)?.seq ?? isoWeek(parseDate(sunday));
 }
 
-// 截稿時間以台灣時間比較。主機可能設在任何時區，所以不依賴系統時區；台灣沒有日光節約。
-const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+// 截稿時間以台灣時間比較。主機可能設在任何時區，所以不依賴系統時區。
 
 export function taipeiNow(at = new Date()): string {
   return new Date(at.getTime() + TAIPEI_OFFSET_MS).toISOString().slice(0, 16);
@@ -465,7 +554,12 @@ export function fillRateToDate(db: Db): FillRate {
   return toFillRate(rows);
 }
 
-export const PLACEHOLDER_BLOCKS = ['liturgy', 'roster', 'finance', 'sermon'];
+// 不進系統的區塊，照原週報的順序留位。幹事貼圖或貼文字。週報不放講章大綱（Haw 10/22）。
+export const PLACEHOLDERS: { block: string; title: string }[] = [
+  { block: 'liturgy', title: '主日禮拜程序' },
+  { block: 'roster', title: '聖工分擔' },
+  { block: 'finance', title: '會務報告與奉獻報告' },
+];
 
 // 只接受常見圖片格式的 data URL，避免把任意內容嵌進週報。
 const IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
@@ -482,7 +576,7 @@ export function setPlaceholder(
   block: string,
   content: { text?: string | null; image?: string | null },
 ): string | null {
-  if (!PLACEHOLDER_BLOCKS.includes(block)) return '沒有這個區塊';
+  if (!PLACEHOLDERS.some((placeholder) => placeholder.block === block)) return '沒有這個區塊';
   if (!weekRow(db, sunday)) return '找不到這一週';
   const image = content.image ?? null;
   if (image !== null && !IMAGE_DATA_URL.test(image)) return '圖片格式不支援，請用 PNG、JPEG 或 WebP';
@@ -521,11 +615,13 @@ export function applyOccasions(db: Db, window: Date[]): number {
   return applied;
 }
 
-export function setOccasion(db: Db, sunday: IsoDate, name: string): void {
-  db.prepare("UPDATE week SET occasion = ?, occasion_source = 'local' WHERE sunday = ?").run(
-    name,
-    sunday,
-  );
+// 名稱空白表示取消幹事的自訂，恢復推算的節期。回傳 false 表示沒有這一週。
+export function setOccasion(db: Db, sunday: IsoDate, name: string): boolean {
+  const occasion = name.trim() ? { name: name.trim(), source: 'local' } : occasionFor(sunday);
+  const result = db
+    .prepare('UPDATE week SET occasion = ?, occasion_source = ? WHERE sunday = ?')
+    .run(occasion?.name ?? null, occasion?.source ?? null, sunday);
+  return result.changes > 0;
 }
 
 // 讓資料庫跟上滾動視野：補週、補節期、補骨架。三者都可以重跑，所以每次進站都呼叫。

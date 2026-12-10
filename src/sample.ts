@@ -67,10 +67,6 @@ export function seedSample(db: Db, today: Date): void {
   message(couples, 'fellowship', 0, 0, '本主日晚上 7:30 舉行家庭聚會，欲同行者請於 7:10 在教會中庭集合出發。', MEMBER);
   message(seniors, 'fellowship', 0, 3, '公告明年度會員名單，請會員參閱公佈欄。', MEMBER);
 
-  setPlaceholder(db, thisWeek, 'sermon', {
-    text: '〈範例講題〉範例經文 1–10 節\n一、引言　二、本文　三、應用　四、結語',
-  });
-
   confirmWeek(db, thisWeek, youth, null);
   confirmWeek(db, thisWeek, adults, null);
 }

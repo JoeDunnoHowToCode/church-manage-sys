@@ -20,6 +20,7 @@
   <label>週報主日 <select id="pick"></select></label>
   <button type="button" class="ghost" id="reload">重新整理</button>
   <button type="button" class="ghost" id="open">預覽列印</button>
+  <button type="button" class="ghost" id="open-printed" hidden>看已出刊版本</button>
   <button type="button" class="ghost" id="csv">匯出 CSV</button>
   <button type="button" class="ghost" id="dump">全庫備份</button>
   <button type="button" class="primary" id="generate" style="width:auto">標記已出刊</button>
@@ -31,6 +32,21 @@
   <label>重新開放到 <input type="datetime-local" id="reopen-at"></label>
   <button type="button" class="ghost" id="reopen">重新開放給團契修改</button>
 </div>
+<div class="row">
+  <label>節期 <input id="occasion" placeholder="留空＝恢復自動推算" size="24"></label>
+  <button type="button" class="ghost" id="save-occasion">儲存節期</button>
+</div>
+<div class="row">
+  <label>出刊版本保留
+    <select id="retention">
+      <option value="0">永不刪除</option>
+      <option value="90">90 天</option>
+      <option value="30">30 天</option>
+      <option value="7">7 天</option>
+    </select>
+  </label>
+</div>
+<p class="muted">超過期限的出刊版本會在打開後台時刪除。刪掉的只有當初印出的那一份，週報資料還在，「預覽列印」照樣打得開，但內容可能已經被改過。</p>
 <p id="fill-rate"></p>
 
 <h2>尚未確認的單位</h2>
@@ -88,7 +104,7 @@
   </label>
   <button type="button" class="ghost" id="add-unit">新增單位</button>
 </div>
-<table><thead><tr><th>ID</th><th>名稱</th><th>分類</th></tr></thead><tbody id="units"></tbody></table>
+<table><thead><tr><th>ID</th><th>名稱</th><th>分類</th><th></th></tr></thead><tbody id="units"></tbody></table>
 
 <h2>成員綁定</h2>
 <p class="muted">請對方先開啟 LIFF 頁面，畫面會顯示一串 U 開頭的代碼，貼到這裡。</p>
@@ -105,7 +121,7 @@
   </label>
   <button type="button" class="ghost" id="add-member">綁定</button>
 </div>
-<table><thead><tr><th>ID</th><th>名稱</th><th>單位</th><th>角色</th></tr></thead><tbody id="members"></tbody></table>
+<table><thead><tr><th>ID</th><th>名稱</th><th>單位</th><th>角色</th><th></th></tr></thead><tbody id="members"></tbody></table>
 
 <h2>重複規則</h2>
 <p class="muted">規則只產生日期、時間、地點，主題與主理由各單位自己填。</p>
@@ -128,6 +144,7 @@
   <label>地點 <input id="r-place" placeholder="三樓大教室"></label>
   <button type="button" class="ghost" id="add-rule">新增規則</button>
 </div>
+<table><thead><tr><th>ID</th><th>單位</th><th>週期</th><th>時間</th><th>地點</th><th></th></tr></thead><tbody id="rules"></tbody></table>
 
 </div>
 <script>
@@ -230,6 +247,9 @@ function renderStatus() {
     ? '截稿：' + week.deadline_at.replace('T', ' ') + '（台灣時間）　狀態：' + state
     : '這一週還沒建立。';
   $('reopen-at').value = week ? week.deadline_at : '';
+  $('occasion').value = week && week.occasion ? week.occasion : '';
+  $('open-printed').hidden = !review.hasSnapshot;
+  $('retention').value = String(review.snapshotRetentionDays);
   $('fill-rate').textContent =
     '幹事代填率　本週：' + percent(review.fillRate.week) + '　已出刊累計：' + percent(review.fillRate.toDate) +
     '　目標低於 50%，高於 80% 停損';
@@ -390,14 +410,41 @@ async function loadSetup() {
 
   const unitTable = $('units');
   unitTable.textContent = '';
-  for (const unit of units) unitTable.append(row([unit.id, unit.name, UNIT_LABELS[unit.category] || unit.category]));
+  for (const unit of units) {
+    unitTable.append(row([unit.id, unit.name, UNIT_LABELS[unit.category] || unit.category,
+      deactivateButton('單位「' + unit.name + '」', '/api/admin/unit/deactivate', unit.id)]));
+  }
 
   fillSelect($('m-unit'), [['', '（不綁定）'], ...units.map((u) => [u.id, u.name])], '');
   fillSelect($('r-unit'), units.map((u) => [u.id, u.name]), units[0] && units[0].id);
 
   const members = $('members');
   members.textContent = '';
-  for (const m of data.members) members.append(row([m.id, m.displayName, m.unitName, ROLE_LABELS[m.role] || m.role]));
+  for (const m of data.members) {
+    members.append(row([m.id, m.displayName, m.unitName, ROLE_LABELS[m.role] || m.role,
+      deactivateButton('成員「' + m.displayName + '」', '/api/admin/member/deactivate', m.id)]));
+  }
+
+  const rules = $('rules');
+  rules.textContent = '';
+  const ruleLabels = Object.fromEntries([...$('r-rrule').options].map((o) => [o.value, o.textContent]));
+  const unitNames = Object.fromEntries(units.map((u) => [u.id, u.name]));
+  for (const r of (await api('/api/admin/rules')).rules) {
+    rules.append(row([r.id, unitNames[r.unitId], ruleLabels[r.rrule] || r.rrule, r.defaultTime, r.defaultPlace,
+      deactivateButton(unitNames[r.unitId] + '的這條規則', '/api/admin/rule/deactivate', r.id)]));
+  }
+}
+
+// 停用不能復原，只能重新新增，所以先確認。單位與規則會一併移除還沒有人填過的未來空白場次。
+function deactivateButton(label, path, id) {
+  return el('button', { type: 'button', class: 'ghost small danger', text: '停用', onclick: async () => {
+    if (!confirm('停用' + label + '？還沒截稿、也沒有人填過的未來空白場次會一併移除。')) return;
+    try {
+      const result = await api(path, { method: 'POST', body: JSON.stringify({ id }) });
+      notify(result.removed ? '已停用，移除 ' + result.removed + ' 筆未來的空白場次' : '已停用');
+      await load();
+    } catch (err) { show(err.message); }
+  } });
 }
 
 async function load() {
@@ -425,6 +472,14 @@ function on(id, handler) {
 $('pick').addEventListener('change', () => { sunday = $('pick').value; notify(''); load(); });
 on('reload', load);
 on('open', () => { window.open('/bulletin/' + sunday + '?token=' + encodeURIComponent(token), '_blank'); });
+on('open-printed', () => { window.open('/bulletin/' + sunday + '/printed?token=' + encodeURIComponent(token), '_blank'); });
+$('retention').addEventListener('change', async () => {
+  try {
+    await api('/api/admin/setting/snapshot-retention', { method: 'POST', body: JSON.stringify({ days: Number($('retention').value) }) });
+    notify('已更新出刊版本的保留期限');
+    await load();
+  } catch (err) { show(err.message); }
+});
 on('csv', () => { window.open('/export/week.csv?sunday=' + sunday + '&token=' + encodeURIComponent(token), '_blank'); });
 on('dump', () => { window.open('/export/dump.json?token=' + encodeURIComponent(token), '_blank'); });
 
@@ -439,6 +494,12 @@ on('reopen', async () => {
   const deadlineAt = $('reopen-at').value;
   await api('/api/admin/reopen', { method: 'POST', body: JSON.stringify({ sunday, deadlineAt }) });
   notify('已重新開放到 ' + deadlineAt.replace('T', ' '));
+  await load();
+});
+
+on('save-occasion', async () => {
+  await api('/api/admin/occasion', { method: 'POST', body: JSON.stringify({ sunday, name: $('occasion').value }) });
+  notify($('occasion').value.trim() ? '已儲存節期' : '已恢復自動推算的節期');
   await load();
 });
 

@@ -9,7 +9,8 @@ import { verifyIdToken, type LineIdentity } from './line.ts';
 import * as repo from './repo.ts';
 import { bulletinSunday, currentSunday, formatDate, parseDate, rollingWindow, type IsoDate } from './week.ts';
 import { dumpJson, weekCsv } from './export.ts';
-import { PLACEHOLDERS, SECTIONS, renderBulletin } from './render.ts';
+import { loadSettings, saveSettings } from './settings.ts';
+import { SECTIONS, renderBulletin } from './render.ts';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 
@@ -30,6 +31,8 @@ const MEMBER_FIELDS = ['topic', 'leader', 'body', 'eventTime', 'place', 'endSund
 const ADMIN_FIELDS = [...MEMBER_FIELDS, 'eventDate', 'startSunday', 'sortOrder'];
 
 const JSON_LIMIT = 256_000;
+// 快照保留天數的選項，0 代表永不刪除。
+const RETENTION_CHOICES = [0, 90, 30, 7];
 // 佔位區塊的圖片以 base64 傳送，約比原檔大三分之一。
 const PLACEHOLDER_LIMIT = 4_000_000;
 
@@ -183,7 +186,12 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
     const now = deps.clock();
 
     try {
-      if (route === 'GET /' || route === 'GET /liff/plan') return await serveStatic(res, 'plan.html');
+      // LIFF 頁面只能在 /liff 底下初始化，首頁直接導過去。
+      if (route === 'GET /') {
+        res.writeHead(302, { Location: '/liff' });
+        return void res.end();
+      }
+      if (route === 'GET /liff/plan') return await serveStatic(res, 'plan.html');
       // LIFF 的 Endpoint URL 設為 /liff。liff.init() 只在 Endpoint URL 本身或其下層路徑運作，
       // 所以 LIFF 頁面都放在 /liff 底下，入口就是確認頁。
       if (route === 'GET /liff' || route === 'GET /liff/' || route === 'GET /liff/confirm') {
@@ -265,7 +273,8 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const unitId = requireUnit(member);
         const id = Number(url.searchParams.get('id') ?? 0);
         const existing = repo.itemById(db, id);
-        if (existing && existing.unitId === unitId && repo.isLocked(db, existing.endSunday, now)) {
+        if (existing && existing.unitId !== unitId) throw new HttpError(403, '只能刪除自己團契的內容');
+        if (existing && repo.isLocked(db, existing.endSunday, now)) {
           throw new HttpError(409, '這則內容刊登的週都已經截稿，要刪請洽幹事');
         }
         if (!repo.deleteItem(db, id, unitId)) {
@@ -279,6 +288,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const unitId = requireUnit(member);
         const body = await readJsonBody(req);
         const sunday = String(body.sunday ?? formatDate(currentSunday(now)));
+        if (!repo.weekRow(db, sunday)) throw new HttpError(400, '找不到這一週');
         repo.confirmWeek(db, sunday, unitId, member.id);
         return json(res, 200, { sunday, unitId });
       }
@@ -298,6 +308,9 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
       if (route === 'GET /api/admin/review') {
         const window = rollingWindow(now);
         repo.refreshWindow(db, window);
+        // 跟補週一樣在進站時做，不另外開排程。
+        const settings = loadSettings(config.settingsPath);
+        repo.pruneSnapshots(db, settings.snapshotRetentionDays, now);
         const sunday = sundayParam(url, now);
         return json(res, 200, {
           sunday,
@@ -309,7 +322,9 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           placeholders: repo.placeholdersForWeek(db, sunday),
           fillRate: { week: repo.fillRateForWeek(db, sunday), toDate: repo.fillRateToDate(db) },
           sections: SECTIONS,
-          placeholderBlocks: PLACEHOLDERS,
+          placeholderBlocks: repo.PLACEHOLDERS,
+          snapshotRetentionDays: settings.snapshotRetentionDays,
+          hasSnapshot: repo.snapshotFor(db, sunday) !== null,
           weeks: window.map(formatDate),
         });
       }
@@ -331,14 +346,29 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const body = await readJsonBody(req);
         const lineUserId = String(body.lineUserId ?? '').trim();
         if (!lineUserId.startsWith('U')) throw new HttpError(400, 'LINE 代碼應該是 U 開頭的一串字');
+        const role = String(body.role ?? 'contributor');
+        if (!['contributor', 'secretary', 'pastor'].includes(role)) throw new HttpError(400, '角色不正確');
         const id = repo.addMember(
           db,
           lineUserId,
           String(body.displayName ?? '').trim(),
           body.unitId ? Number(body.unitId) : null,
-          (body.role as repo.Member['role']) ?? 'contributor',
+          role as repo.Member['role'],
         );
         return json(res, 201, { id });
+      }
+
+      if (route === 'POST /api/admin/unit/deactivate') {
+        const body = await readJsonBody(req);
+        const removed = repo.deactivateUnit(db, Number(body.id), now);
+        if (removed === null) throw new HttpError(404, '找不到這個單位');
+        return json(res, 200, { id: body.id, removed });
+      }
+
+      if (route === 'POST /api/admin/member/deactivate') {
+        const body = await readJsonBody(req);
+        if (!repo.deactivateMember(db, Number(body.id))) throw new HttpError(404, '找不到這位成員');
+        return json(res, 200, { id: body.id });
       }
 
       if (route === 'POST /api/admin/rule') {
@@ -354,6 +384,17 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
           defaultPlace: optionalText(body, 'defaultPlace'),
         });
         return json(res, 201, { id, skeletonsAdded: repo.syncSkeletons(db, rollingWindow(now)) });
+      }
+
+      if (route === 'GET /api/admin/rules') {
+        return json(res, 200, { rules: repo.activeRules(db) });
+      }
+
+      if (route === 'POST /api/admin/rule/deactivate') {
+        const body = await readJsonBody(req);
+        const removed = repo.deactivateRule(db, Number(body.id), now);
+        if (removed === null) throw new HttpError(404, '找不到這條規則');
+        return json(res, 200, { id: body.id, removed });
       }
 
       if (route === 'POST /api/admin/sync') {
@@ -407,6 +448,14 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         return json(res, 200, { sunday: body.sunday, block: body.block });
       }
 
+      if (route === 'POST /api/admin/setting/snapshot-retention') {
+        const body = await readJsonBody(req);
+        const days = Number(body.days);
+        if (!RETENTION_CHOICES.includes(days)) throw new HttpError(400, '保留期限只能是永不刪除、90、30 或 7 天');
+        saveSettings(config.settingsPath, { snapshotRetentionDays: days });
+        return json(res, 200, { snapshotRetentionDays: days });
+      }
+
       if (route === 'POST /api/admin/reopen') {
         const body = await readJsonBody(req);
         const error = repo.reopenWeek(db, String(body.sunday ?? ''), String(body.deadlineAt ?? ''));
@@ -416,15 +465,25 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 
       if (route === 'POST /api/admin/occasion') {
         const body = await readJsonBody(req);
-        repo.setOccasion(db, String(body.sunday), String(body.name));
+        if (!repo.setOccasion(db, String(body.sunday), String(body.name))) {
+          throw new HttpError(404, '找不到這一週');
+        }
         return json(res, 200, { sunday: body.sunday });
       }
 
       if (route === 'POST /api/admin/generate') {
         const body = await readJsonBody(req);
         const sunday = String(body.sunday ?? formatDate(currentSunday(now)));
-        repo.markGenerated(db, sunday);
+        if (!repo.markGenerated(db, sunday)) throw new HttpError(404, '找不到這一週');
+        repo.saveSnapshot(db, sunday, renderBulletin(db, sunday, config.churchName));
         return json(res, 200, { sunday });
+      }
+
+      const printed = /^\/bulletin\/(\d{4}-\d{2}-\d{2})\/printed$/.exec(url.pathname);
+      if (req.method === 'GET' && printed) {
+        const snapshot = repo.snapshotFor(db, printed[1]);
+        if (snapshot === null) throw new HttpError(404, '這一週沒有出刊版本');
+        return html(res, snapshot);
       }
 
       if (req.method === 'GET' && url.pathname.startsWith('/bulletin/')) {
@@ -464,6 +523,7 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
 export function start(): void {
   loadEnv();
   const db = openDb(config.dbPath);
+  loadSettings(config.settingsPath); // settings.json 壞掉時在啟動當下就停，不要等到幹事打開後台
   repo.refreshWindow(db, rollingWindow(new Date()));
   createServer(createApp(db)).listen(config.port, () => {
     console.log(`週報系統啟動於 http://localhost:${config.port}`);

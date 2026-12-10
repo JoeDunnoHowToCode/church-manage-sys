@@ -3,7 +3,7 @@ import type { Db } from './db.ts';
 import { itemsForWeek } from './repo.ts';
 import type { IsoDate } from './week.ts';
 
-const TABLES = ['unit', 'member', 'week', 'rule', 'item', 'confirmation', 'placeholder'];
+const TABLES = ['unit', 'member', 'week', 'rule', 'item', 'confirmation', 'placeholder', 'bulletin_snapshot'];
 
 // Excel 在 Windows 預設用系統編碼讀 CSV，沒有 BOM 中文會變亂碼。
 const BOM = '\uFEFF';

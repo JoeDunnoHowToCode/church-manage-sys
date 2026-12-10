@@ -3,8 +3,13 @@ process.env.ADMIN_TOKEN = 'test-admin-token';
 process.env.LIFF_ID = 'test-liff-id';
 process.env.LINE_CHANNEL_ID = 'test-channel';
 process.env.CHURCH_NAME = '範例長老教會';
+// 每次測試用全新的 settings.json，不碰開發者本機的設定。
+process.env.SETTINGS_PATH = join(mkdtempSync(join(tmpdir(), 'server-settings-')), 'settings.json');
 
 import { test, before, after } from 'node:test';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { openDb, type Db } from './db.ts';
@@ -302,4 +307,189 @@ test('LIFF 頁面與樣式表能正常送出', async () => {
   const css = await fetch(base + '/app.css');
   assert.equal(css.status, 200);
   assert.match(css.headers.get('content-type') ?? '', /text\/css/);
+});
+
+test('台灣週一清晨開啟頁面時，編製中的主日是下一個主日', async () => {
+  clock = new Date('2026-08-02T23:59:00Z'); // 台灣 8/03（一）07:59
+  try {
+    const session = await (await asMember('Uyouth', '/api/session', { method: 'POST' })).json();
+    assert.equal(session.currentSunday, '2026-08-09');
+  } finally {
+    clock = BEFORE_DEADLINE;
+  }
+});
+
+test('確認不存在的週回 400，不是 500', async () => {
+  const response = await asMember('Uyouth', '/api/confirm', post({ sunday: '2099-01-04' }));
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, '找不到這一週');
+});
+
+test('標記出刊不存在的週回 404', async () => {
+  const response = await admin('/api/admin/generate', post({ sunday: '2099-01-04' }));
+  assert.equal(response.status, 404);
+});
+
+test('修改不存在的週的節期回 404', async () => {
+  const response = await admin('/api/admin/occasion', post({ sunday: '2099-01-04', name: '聖誕主日' }));
+  assert.equal(response.status, 404);
+});
+
+test('成員角色不正確時回 400', async () => {
+  const response = await admin(
+    '/api/admin/member',
+    post({ lineUserId: 'Ubadrole', displayName: '測試', unitId: youth, role: 'superuser' }),
+  );
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, '角色不正確');
+});
+
+test('團契刪除別的單位的項目時，錯誤訊息是只能刪自己的', async () => {
+  const churchItem = itemsForWeek(db, '2026-08-02').find((item) => item.unitId === church)!;
+
+  const response = await asMember('Uyouth', `/api/item?id=${churchItem.id}`, { method: 'DELETE' });
+
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, '只能刪除自己團契的內容');
+  assert.ok(itemById(db, churchItem.id));
+});
+
+test('首頁導向 LIFF 入口', async () => {
+  const response = await fetch(base + '/', { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/liff');
+});
+
+test('印出的週報與後台的佔位區塊都不含講章大綱', async () => {
+  const printed = await (await admin('/bulletin/2026-08-02')).text();
+  assert.doesNotMatch(printed, /講章大綱/);
+
+  const review = await (await admin('/api/admin/review?sunday=2026-08-02')).json();
+  assert.deepEqual(
+    review.placeholderBlocks.map((p: { block: string }) => p.block),
+    ['liturgy', 'roster', 'finance'],
+  );
+});
+
+test('幹事設定節期後，週報顯示新的名稱', async () => {
+  const response = await admin('/api/admin/occasion', post({ sunday: '2026-09-20', name: '設立七十週年感恩主日' }));
+  assert.equal(response.status, 200);
+
+  const printed = await (await admin('/bulletin/2026-09-20')).text();
+  assert.match(printed, /設立七十週年感恩主日/);
+});
+
+test('節期送出空白時，恢復成推算的節期', async () => {
+  await admin('/api/admin/occasion', post({ sunday: '2026-09-20', name: '自訂節期' }));
+
+  const response = await admin('/api/admin/occasion', post({ sunday: '2026-09-20', name: '' }));
+  assert.equal(response.status, 200);
+
+  const printed = await (await admin('/bulletin/2026-09-20')).text();
+  assert.doesNotMatch(printed, /自訂節期/);
+  assert.match(printed, /聖經學院奉獻主日/);
+});
+
+test('停用的成員無法再使用 LIFF 頁面', async () => {
+  const created = await (await admin('/api/admin/member', post({ lineUserId: 'Uleaving', displayName: '卸任同工', unitId: youth }))).json();
+
+  const response = await admin('/api/admin/member/deactivate', post({ id: created.id }));
+  assert.equal(response.status, 200);
+
+  assert.equal((await asMember('Uleaving', '/api/session', { method: 'POST' })).status, 403);
+});
+
+test('停用的成員重新綁定後可以再使用', async () => {
+  const created = await (await admin('/api/admin/member', post({ lineUserId: 'Ureturning', displayName: '回任同工', unitId: youth }))).json();
+  await admin('/api/admin/member/deactivate', post({ id: created.id }));
+
+  await admin('/api/admin/member', post({ lineUserId: 'Ureturning', displayName: '回任同工', unitId: youth }));
+
+  assert.equal((await asMember('Ureturning', '/api/session', { method: 'POST' })).status, 200);
+});
+
+test('停用的單位用同一個名稱重新新增後恢復使用', async () => {
+  const created = await (await admin('/api/admin/unit', post({ name: '社青團契', category: 'fellowship' }))).json();
+  await admin('/api/admin/unit/deactivate', post({ id: created.id }));
+
+  const again = await admin('/api/admin/unit', post({ name: '社青團契', category: 'fellowship' }));
+
+  assert.equal(again.status, 201);
+  assert.equal((await again.json()).id, created.id);
+  const units = (await (await admin('/api/admin/units')).json()).units;
+  assert.equal(units.some((unit: { name: string }) => unit.name === '社青團契'), true);
+});
+
+test('後台列出使用中的規則，停用規則後回傳清掉的空白場次筆數', async () => {
+  const unit = await (await admin('/api/admin/unit', post({ name: '長青團契', category: 'fellowship' }))).json();
+  const created = await (
+    await admin('/api/admin/rule', post({ unitId: unit.id, rrule: 'FREQ=WEEKLY;BYDAY=WE', anchor: '2026-08-05', defaultTime: '09:30' }))
+  ).json();
+
+  const listResponse = await admin('/api/admin/rules');
+  assert.equal(listResponse.status, 200);
+  const listed = (await listResponse.json()).rules;
+  assert.equal(listed.some((rule: { id: number }) => rule.id === created.id), true);
+
+  const response = await admin('/api/admin/rule/deactivate', post({ id: created.id }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).removed, created.skeletonsAdded);
+
+  const after = (await (await admin('/api/admin/rules')).json()).rules;
+  assert.equal(after.some((rule: { id: number }) => rule.id === created.id), false);
+});
+
+test('標記出刊後，可以打開當時存下的週報', async () => {
+  await admin('/api/admin/item', post({ unitId: church, category: 'church', startSunday: '2026-09-06', endSunday: '2026-09-06', body: '九月份長執會' }));
+
+  await admin('/api/admin/generate', post({ sunday: '2026-09-06' }));
+
+  const printed = await admin('/bulletin/2026-09-06/printed');
+  assert.equal(printed.status, 200);
+  assert.match(await printed.text(), /九月份長執會/);
+});
+
+test('出刊後團契改了跨週消息，出刊版本不變，即時版會變', async () => {
+  const created = await (
+    await asMember('Uyouth', '/api/item', post({ category: 'fellowship', startSunday: '2026-09-13', endSunday: '2026-09-27', body: '少年團契九月退修會' }))
+  ).json();
+  await admin('/api/admin/generate', post({ sunday: '2026-09-13' }));
+
+  await asMember('Uyouth', '/api/item', post({ id: created.id, body: '少年團契十月退修會' }));
+
+  const printed = await (await admin('/bulletin/2026-09-13/printed')).text();
+  const live = await (await admin('/bulletin/2026-09-13')).text();
+  assert.match(printed, /九月退修會/);
+  assert.match(live, /十月退修會/);
+});
+
+test('沒有出刊版本的週，打開出刊版本回 404', async () => {
+  const response = await admin('/bulletin/2026-10-25/printed');
+  assert.equal(response.status, 404);
+});
+
+test('快照保留期限只接受 0、90、30、7 天，設定會寫進 settings.json', async () => {
+  const rejected = await admin('/api/admin/setting/snapshot-retention', post({ days: 45 }));
+  assert.equal(rejected.status, 400);
+
+  const accepted = await admin('/api/admin/setting/snapshot-retention', post({ days: 30 }));
+  assert.equal(accepted.status, 200);
+  assert.equal(JSON.parse(readFileSync(process.env.SETTINGS_PATH!, 'utf8')).snapshotRetentionDays, 30);
+
+  await admin('/api/admin/setting/snapshot-retention', post({ days: 0 }));
+});
+
+test('幹事載入後台時清掉過期的快照，週報資料仍在，即時版仍能打開', async () => {
+  await admin('/api/admin/generate', post({ sunday: '2026-09-06' }));
+  await admin('/api/admin/setting/snapshot-retention', post({ days: 30 }));
+  try {
+    await withClock(new Date('2026-12-01T04:00:00Z'), () => admin('/api/admin/review'));
+
+    assert.equal((await admin('/bulletin/2026-09-06/printed')).status, 404);
+    const live = await admin('/bulletin/2026-09-06');
+    assert.equal(live.status, 200);
+    assert.match(await live.text(), /九月份長執會/);
+  } finally {
+    await admin('/api/admin/setting/snapshot-retention', post({ days: 0 }));
+  }
 });

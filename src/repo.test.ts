@@ -5,11 +5,15 @@ import { parseDate, rollingWindow } from './week.ts';
 import {
   ADMIN,
   addItem,
+  addMember,
   addRule,
   addUnit,
   allowedCategories,
   changedSince,
+  activeRules,
   confirmWeek,
+  deactivateRule,
+  deactivateUnit,
   deleteItem,
   ensureWeeks,
   fillRateForWeek,
@@ -17,17 +21,21 @@ import {
   isLocked,
   itemById,
   itemsForWeek,
+  listUnits,
   markGenerated,
   pendingUnits,
   placeholdersForWeek,
+  pruneSnapshots,
   reopenWeek,
+  saveSnapshot,
   scheduleError,
   setPlaceholder,
+  snapshotFor,
   syncSkeletons,
   taipeiNow,
   updateItem,
 } from './repo.ts';
-import { weekCsv, csvCell } from './export.ts';
+import { weekCsv, csvCell, dumpJson } from './export.ts';
 
 const WINDOW = rollingWindow(parseDate('2026-08-02'));
 
@@ -252,4 +260,128 @@ test('教會層級的內容不算進代填率，也不在每週確認名單', ()
   );
   assert.deepEqual(fillRateForWeek(db, '2026-08-02'), { admin: 0, member: 0, rate: null });
   assert.equal(pendingUnits(db, '2026-08-02').some((unit) => unit.name === '教會'), false);
+});
+
+test('更新既有成員時回傳的是那位成員的 id', () => {
+  const db = openDb(':memory:');
+  const youth = addUnit(db, '少年團契', 'fellowship');
+  const first = addMember(db, 'Ufirst', '第一位', youth, 'contributor');
+  addMember(db, 'Usecond', '第二位', youth, 'contributor');
+
+  const updated = addMember(db, 'Ufirst', '第一位改名', youth, 'secretary');
+
+  assert.equal(updated, first);
+});
+
+test('講章大綱已不是佔位區塊', () => {
+  const db = openDb(':memory:');
+  ensureWeeks(db, rollingWindow(parseDate('2026-07-31')));
+
+  assert.equal(setPlaceholder(db, '2026-08-02', 'sermon', { text: '講章' }), '沒有這個區塊');
+});
+
+test('停用的單位不出現在單位列表，也不在催稿名單裡', () => {
+  const { db, women } = seeded();
+
+  deactivateUnit(db, women);
+
+  assert.equal(listUnits(db).some((unit) => unit.id === women), false);
+  assert.equal(pendingUnits(db, '2026-08-02').some((unit) => unit.id === women), false);
+});
+
+test('停用的規則不再產生新場次', () => {
+  const { db } = seeded();
+  const rule = activeRules(db)[0];
+
+  deactivateRule(db, rule.id);
+
+  assert.equal(syncSkeletons(db, WINDOW), 0);
+});
+
+test('停用單位後，它的規則不再產生新場次', () => {
+  const { db, youth } = seeded();
+
+  deactivateUnit(db, youth);
+
+  assert.equal(syncSkeletons(db, WINDOW), 0);
+});
+
+// 2026-07-31（五）08:00 台灣時間，8/02 那一週還沒截稿。
+const BEFORE_FIRST_DEADLINE = new Date('2026-07-31T00:00:00Z');
+
+test('停用規則時，刪除未截稿週裡沒人動過的空白場次', () => {
+  const { db } = seeded();
+  syncSkeletons(db, WINDOW);
+  const rule = activeRules(db)[0];
+
+  const removed = deactivateRule(db, rule.id, BEFORE_FIRST_DEADLINE);
+
+  assert.equal(removed, 13);
+  assert.equal(itemsForWeek(db, '2026-08-09').some((item) => item.ruleId === rule.id), false);
+});
+
+test('停用規則時，有人改過任何欄位的場次保留，已截稿的週也不動', () => {
+  const { db } = seeded();
+  syncSkeletons(db, WINDOW);
+  const rule = activeRules(db)[0];
+  const edited = itemsForWeek(db, '2026-08-16').find((item) => item.ruleId === rule.id)!;
+  updateItem(db, edited.id, { place: '副堂' }, ADMIN);
+  markGenerated(db, '2026-08-02');
+
+  const removed = deactivateRule(db, rule.id, BEFORE_FIRST_DEADLINE);
+
+  assert.equal(removed, 11);
+  assert.ok(itemById(db, edited.id));
+  assert.equal(itemsForWeek(db, '2026-08-02').some((item) => item.ruleId === rule.id), true);
+});
+
+test('停用單位時，它所有規則的未來空白場次一併刪除', () => {
+  const { db, youth } = seeded();
+  syncSkeletons(db, WINDOW);
+
+  const removed = deactivateUnit(db, youth, BEFORE_FIRST_DEADLINE);
+
+  assert.equal(removed, 13);
+  assert.equal(itemsForWeek(db, '2026-08-09').some((item) => item.unitId === youth), false);
+});
+
+test('重複標記出刊時覆蓋快照，只留最後一次', () => {
+  const { db } = seeded();
+  saveSnapshot(db, '2026-08-02', '<p>第一次</p>');
+
+  saveSnapshot(db, '2026-08-02', '<p>第二次</p>');
+
+  assert.equal(snapshotFor(db, '2026-08-02'), '<p>第二次</p>');
+});
+
+test('保留 30 天時，主日早於 30 天前的快照會刪除，較新的保留', () => {
+  const { db } = seeded();
+  saveSnapshot(db, '2026-08-02', '<p>8/02</p>');
+  saveSnapshot(db, '2026-08-30', '<p>8/30</p>');
+
+  const removed = pruneSnapshots(db, 30, new Date('2026-09-10T04:00:00Z')); // 台灣 9/10 中午
+
+  assert.equal(removed, 1);
+  assert.equal(snapshotFor(db, '2026-08-02'), null);
+  assert.equal(snapshotFor(db, '2026-08-30'), '<p>8/30</p>');
+});
+
+test('保留期限設為 0（永不刪除）時，任何快照都不會被刪除', () => {
+  const { db } = seeded();
+  saveSnapshot(db, '2026-08-02', '<p>8/02</p>');
+
+  const removed = pruneSnapshots(db, 0, new Date('2030-01-01T04:00:00Z'));
+
+  assert.equal(removed, 0);
+  assert.equal(snapshotFor(db, '2026-08-02'), '<p>8/02</p>');
+});
+
+test('全庫備份包含出刊快照', () => {
+  const { db } = seeded();
+  saveSnapshot(db, '2026-08-02', '<p>出刊版</p>');
+
+  const dump = JSON.parse(dumpJson(db));
+
+  assert.equal(dump.bulletin_snapshot?.length, 1);
+  assert.equal(dump.bulletin_snapshot[0].html, '<p>出刊版</p>');
 });

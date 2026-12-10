@@ -1,18 +1,10 @@
 // 把一週的資料排版成可列印的週報。輸出是 HTML，由瀏覽器列印成 PDF。
 // 這是資料的投影：這裡不讀取也不寫回任何狀態。
 import type { Db } from './db.ts';
-import { itemsForWeek, weekRow, type Item } from './repo.ts';
+import { PLACEHOLDERS, itemsForWeek, weekRow, type Item } from './repo.ts';
 import { addDays, formatDate, parseDate, type IsoDate } from './week.ts';
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
-
-// 不進系統的區塊，照原週報的順序留位。
-export const PLACEHOLDERS: { block: string; title: string }[] = [
-  { block: 'liturgy', title: '主日禮拜程序' },
-  { block: 'roster', title: '聖工分擔' },
-  { block: 'finance', title: '會務報告與奉獻報告' },
-  { block: 'sermon', title: '講章大綱' },
-];
 
 export const SECTIONS: { category: string; title: string }[] = [
   { category: 'meeting', title: '團契聚會消息' },
