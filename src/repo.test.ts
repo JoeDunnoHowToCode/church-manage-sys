@@ -36,6 +36,7 @@ import {
   updateItem,
 } from './repo.ts';
 import { weekCsv, csvCell, dumpJson } from './export.ts';
+import { saveSettings } from './settings.ts';
 
 const WINDOW = rollingWindow(parseDate('2026-08-02'));
 
@@ -386,4 +387,13 @@ test('全庫備份包含出刊快照', async () => {
 
   assert.equal(dump.bulletin_snapshot?.length, 1);
   assert.equal(dump.bulletin_snapshot[0].html, '<p>出刊版</p>');
+});
+
+test('全庫備份包含幹事的設定', async () => {
+  const { db } = await seeded();
+  await saveSettings(db, { snapshotRetentionDays: 30 });
+
+  const dump = JSON.parse(await dumpJson(db));
+
+  assert.deepEqual(dump.setting, [{ key: 'snapshotRetentionDays', value: '30' }]);
 });
