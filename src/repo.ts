@@ -162,7 +162,37 @@ async function removeUntouchedSkeletons(db: Exec, ruleId: number, at: Date): Pro
   return removed;
 }
 
-export async function activeRules(db: Db): Promise<Rule[]> {
+export type RuleFields = Pick<Rule, 'rrule' | 'anchor' | 'defaultTime' | 'defaultPlace'>;
+
+export interface RuleUpdate {
+  removed: number; // 刪掉的空白場次
+  added: number; // 照新規則產生的場次
+}
+
+// 修改規則，並重整還沒截稿的場次：沒人動過的空白場次刪掉，再照新規則重新產生。
+export async function updateRule(
+  db: Db,
+  id: number,
+  fields: RuleFields,
+  window: Date[],
+  at = new Date(),
+): Promise<RuleUpdate | null> {
+  return inTransaction(db, async (tx) => {
+    await run(
+      tx,
+      'UPDATE rule SET rrule = ?, anchor = ?, default_time = ?, default_place = ? WHERE id = ?',
+      fields.rrule,
+      fields.anchor,
+      fields.defaultTime,
+      fields.defaultPlace,
+      id,
+    );
+    const removed = await removeUntouchedSkeletons(tx, id, at);
+    return { removed, added: await syncSkeletons(tx, window) };
+  });
+}
+
+export async function activeRules(db: Exec): Promise<Rule[]> {
   return all<Rule>(
     db,
     `SELECT r.id, r.unit_id AS unitId, r.category, r.rrule, r.anchor,
@@ -173,7 +203,7 @@ export async function activeRules(db: Db): Promise<Rule[]> {
 }
 
 // 把規則展開成骨架寫入。唯一索引擋掉重複，所以這個動作可以重跑。
-export async function syncSkeletons(db: Db, window: Date[]): Promise<number> {
+export async function syncSkeletons(db: Exec, window: Date[]): Promise<number> {
   const skeletons = expandAll(await activeRules(db), window);
   const stamp = now();
   let inserted = 0;
