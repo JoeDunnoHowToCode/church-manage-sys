@@ -53,3 +53,7 @@ test('「週報內容」分頁放項目表格、新增表單、佔位區塊', ()
 test('「單位與成員」分頁放單位清單與新增、成員綁定', () => {
   assertInPanel('setup', ['units', 'unit-name', 'add-unit', 'members', 'm-line', 'add-member']);
 });
+
+test('「設定」分頁放重複規則、出刊版本保留期限、匯出 CSV、全庫備份', () => {
+  assertInPanel('settings', ['rules', 'add-rule', 'retention', 'csv', 'dump']);
+});
