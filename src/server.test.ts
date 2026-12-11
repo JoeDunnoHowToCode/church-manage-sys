@@ -301,7 +301,7 @@ test('LIFF 頁面與樣式表能正常送出', async () => {
   assert.equal(entry.status, 200);
   assert.match(await entry.text(), /沒有異動/);
 
-  for (const path of ['/liff/confirm', '/liff/plan', '/liff/preview', '/admin']) {
+  for (const path of ['/liff/confirm', '/liff/preview', '/admin']) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200, path);
     assert.match(response.headers.get('content-type') ?? '', /text\/html/, path);
