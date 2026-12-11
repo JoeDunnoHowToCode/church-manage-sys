@@ -197,7 +197,11 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         res.writeHead(302, { Location: '/liff' });
         return void res.end();
       }
-      if (route === 'GET /liff/plan') return await serveStatic(res, 'plan.html');
+      // 填寫頁已併進 /liff，舊網址留著轉址，舊的推播連結和圖文選單照樣能用。
+      if (route === 'GET /liff/plan') {
+        res.writeHead(302, { Location: '/liff' });
+        return void res.end();
+      }
       // LIFF 的 Endpoint URL 設為 /liff。liff.init() 只在 Endpoint URL 本身或其下層路徑運作，
       // 所以 LIFF 頁面都放在 /liff 底下，入口就是確認頁。
       if (route === 'GET /liff' || route === 'GET /liff/' || route === 'GET /liff/confirm') {
