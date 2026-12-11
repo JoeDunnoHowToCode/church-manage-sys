@@ -569,3 +569,18 @@ test('團契的 session 帶本週確認狀態：沒確認是 null，確認後有
   assert.equal(after.confirmation.confirmedBy, '確認同工');
   assert.match(after.confirmation.confirmedAt, /^\d{4}-\d{2}-\d{2}/);
 });
+
+test('團契的計畫附上自己單位啟用中的規則，不含別的單位和停用的', async () => {
+  const unit = await addUnit(db, '規則列表團契', 'fellowship');
+  await addMember(db, 'Urules', '規則同工', unit, 'contributor');
+  const kept = await addRule(db, {
+    unitId: unit, category: 'meeting', rrule: 'FREQ=WEEKLY;BYDAY=SA', anchor: '2026-08-01', defaultTime: '19:30', defaultPlace: '副堂',
+  });
+  const stopped = await addRule(db, {
+    unitId: unit, category: 'meeting', rrule: 'FREQ=WEEKLY;BYDAY=WE', anchor: '2026-08-05', defaultTime: '20:00', defaultPlace: null,
+  });
+  await admin('/api/admin/rule/deactivate', post({ id: stopped }));
+
+  const plan = await (await asMember('Urules', '/api/plan')).json();
+  assert.deepEqual(plan.rules, [{ id: kept, label: '每週六', defaultTime: '19:30', defaultPlace: '副堂' }]);
+});
