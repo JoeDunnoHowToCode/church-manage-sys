@@ -219,3 +219,7 @@ button.small { min-height: 36px; padding: 6px 12px; }
 .liff .occurrence.locked { background: #f1f3f5; color: var(--ink-soft); }
 .liff .occurrence .when { font-weight: 600; color: var(--ink); }
 .liff .error .copy { display: block; margin-top: 8px; }
+.liff .group > .list:last-child { border-radius: 8px; overflow: hidden; }
+.liff .group > .add-row { border-top: 0; }
+.liff .field input:disabled, .liff .field textarea:disabled, .liff .field select:disabled { background: #f1f3f5; color: var(--ink-soft); }
+.liff .field :disabled ~ em { visibility: hidden; }
