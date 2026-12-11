@@ -231,9 +231,11 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
               : null,
           );
         }
+        const sunday = formatDate(currentSunday(now));
         return json(res, 200, {
           member,
-          currentSunday: formatDate(currentSunday(now)),
+          currentSunday: sunday,
+          confirmation: member.unitId === null ? null : await repo.confirmationFor(db, sunday, member.unitId),
           categories: SECTIONS.filter((section) => allowed.includes(section.category)),
           weeks,
         });

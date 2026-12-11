@@ -416,6 +416,25 @@ export async function confirmWeek(db: Db, sunday: IsoDate, unitId: number, membe
   );
 }
 
+export interface Confirmation {
+  confirmedAt: string;
+  confirmedBy: string | null;
+}
+
+// 某單位某週的確認紀錄。團契的設定頁用它顯示「已確認」，不用再按一次。
+export async function confirmationFor(db: Db, sunday: IsoDate, unitId: number): Promise<Confirmation | null> {
+  return (
+    (await get<Confirmation>(
+      db,
+      `SELECT c.confirmed_at AS confirmedAt, m.display_name AS confirmedBy
+       FROM confirmation c LEFT JOIN member m ON m.id = c.confirmed_by
+       WHERE c.sunday = ? AND c.unit_id = ?`,
+      sunday,
+      unitId,
+    )) ?? null
+  );
+}
+
 // 尚未確認的單位。週四催稿與幹事的待辦清單都用這個。
 // 教會層級的內容由幹事直接維護，不在每週確認的範圍內。
 export async function pendingUnits(db: Db, sunday: IsoDate): Promise<Unit[]> {
