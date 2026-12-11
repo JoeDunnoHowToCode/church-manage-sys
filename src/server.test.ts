@@ -590,3 +590,10 @@ test('舊的填寫頁網址轉到合併後的 /liff，舊推播連結和圖文�
   assert.equal(response.status, 302);
   assert.equal(response.headers.get('location'), '/liff');
 });
+
+test('/liff 送出合併後的設定頁：本週、固定聚會、其他聚會、團契消息四區', async () => {
+  const page = await (await fetch(base + '/liff')).text();
+  for (const id of ['sec-week', 'sec-rules', 'sec-meetings', 'sec-messages']) {
+    assert.ok(page.includes(`id="${id}"`), `少了 ${id}`);
+  }
+});
