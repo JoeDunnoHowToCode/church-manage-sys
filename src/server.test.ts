@@ -556,3 +556,16 @@ test('排程催稿帶對權杖時只推給未確認的單位，回傳送出與�
   assert.deepEqual(pushed, expected);
   assert.equal(pushed.includes('Uchurch'), false);
 });
+
+test('團契的 session 帶本週確認狀態：沒確認是 null，確認後有時間和確認的人', async () => {
+  const unit = await addUnit(db, '確認狀態團契', 'fellowship');
+  await addMember(db, 'Uconfirmer', '確認同工', unit, 'contributor');
+
+  const before = await (await asMember('Uconfirmer', '/api/session', { method: 'POST' })).json();
+  assert.equal(before.confirmation, null);
+
+  await asMember('Uconfirmer', '/api/confirm', post({ sunday: before.currentSunday }));
+  const after = await (await asMember('Uconfirmer', '/api/session', { method: 'POST' })).json();
+  assert.equal(after.confirmation.confirmedBy, '確認同工');
+  assert.match(after.confirmation.confirmedAt, /^\d{4}-\d{2}-\d{2}/);
+});
