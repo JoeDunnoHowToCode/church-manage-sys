@@ -12,6 +12,7 @@ import { dumpJson, weekCsv } from './export.ts';
 import { RETENTION_CHOICES, loadSettings, saveSettings } from './settings.ts';
 import { SECTIONS, renderBulletin } from './render.ts';
 import { runNudge } from './nudge.ts';
+import { describeRule } from './skeleton.ts';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 
@@ -196,11 +197,15 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         res.writeHead(302, { Location: '/liff' });
         return void res.end();
       }
-      if (route === 'GET /liff/plan') return await serveStatic(res, 'plan.html');
+      // 填寫頁已併進 /liff，舊網址留著轉址，舊的推播連結和圖文選單照樣能用。
+      if (route === 'GET /liff/plan') {
+        res.writeHead(302, { Location: '/liff' });
+        return void res.end();
+      }
       // LIFF 的 Endpoint URL 設為 /liff。liff.init() 只在 Endpoint URL 本身或其下層路徑運作，
-      // 所以 LIFF 頁面都放在 /liff 底下，入口就是確認頁。
+      // 所以 LIFF 頁面都放在 /liff 底下。入口是設定頁：本週確認在上，固定聚會與消息在下。
       if (route === 'GET /liff' || route === 'GET /liff/' || route === 'GET /liff/confirm') {
-        return await serveStatic(res, 'confirm.html');
+        return await serveStatic(res, 'liff.html');
       }
       if (route === 'GET /liff/preview') return await serveStatic(res, 'preview.html');
       if (route === 'GET /admin') return await serveStatic(res, 'admin.html');
@@ -231,9 +236,11 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
               : null,
           );
         }
+        const sunday = formatDate(currentSunday(now));
         return json(res, 200, {
           member,
-          currentSunday: formatDate(currentSunday(now)),
+          currentSunday: sunday,
+          confirmation: member.unitId === null ? null : await repo.confirmationFor(db, sunday, member.unitId),
           categories: SECTIONS.filter((section) => allowed.includes(section.category)),
           weeks,
         });
@@ -245,7 +252,15 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const window = rollingWindow(now);
         const from = formatDate(window[0]);
         const to = formatDate(window[window.length - 1]);
-        return json(res, 200, { from, to, items: await repo.itemsForUnit(db, unitId, from, to) });
+        const rules = (await repo.activeRules(db))
+          .filter((rule) => rule.unitId === unitId)
+          .map((rule) => ({
+            id: rule.id,
+            label: describeRule(rule.rrule),
+            defaultTime: rule.defaultTime,
+            defaultPlace: rule.defaultPlace,
+          }));
+        return json(res, 200, { from, to, items: await repo.itemsForUnit(db, unitId, from, to), rules });
       }
 
       if (route === 'POST /api/item') {

@@ -57,8 +57,11 @@ npm test
 該 channel 才會出現在 Console。
 
 LIFF 的 Endpoint URL 填 `https://你的網域/liff`。`liff.init()` 只在 Endpoint URL 本身或它底下的路徑運作，
-所以兩個 LIFF 頁面都放在 `/liff` 底下：`/liff` 是確認頁，`/liff/plan` 是填寫頁。
-確認頁上的「我要改」會自己導到填寫頁，所以只需要一個 LIFF app。
+所以團契端的頁面都放在 `/liff` 底下。`/liff` 是團契的設定頁：本週確認在上，固定聚會、其他聚會、
+團契消息在下，點進去編輯，所以只需要一個 LIFF app。
+
+想讓負責人不用翻推播訊息就能打開，可以在 LINE Official Account Manager 設定圖文選單，
+按鈕連到 `https://liff.line.me/<LIFF_ID>`。這一步不用寫程式。
 
 ## 啟動
 
@@ -73,11 +76,12 @@ npm run demo
 ```
 
 啟動後打開 `http://127.0.0.1:3100/admin?token=demo`。範例內容取自 2026/08/02 的週報，人名都換成職稱。
+團契端的設定頁在 `http://127.0.0.1:3100/liff`，展示版用假的 LINE 登入，固定以少年團契的一位同工身分打開。
 
 | 位置 | 用途 |
 | --- | --- |
-| `/liff` | 各單位的每週確認頁，也是 LIFF 的 Endpoint URL |
-| `/liff/plan` | 填未來 13 週計畫 |
+| `/liff` | 各單位的設定頁：本週確認、固定聚會、其他聚會、團契消息。也是 LIFF 的 Endpoint URL |
+| `/liff/plan` | 舊的填寫頁網址，轉到 `/liff` |
 | `/liff/preview` | 團契端看完整週報，佔位區塊只顯示位置 |
 | `/admin?token=...` | 幹事後台 |
 | `/bulletin/2026-09-20?token=...` | 可列印的週報，用瀏覽器列印成 PDF |

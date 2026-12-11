@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseDate, rollingWindow } from './week.ts';
-import { expand, expandAll, type Rule } from './skeleton.ts';
+import { describeRule, expand, expandAll, type Rule } from './skeleton.ts';
 
 const TODAY = parseDate('2026-08-02');
 const WINDOW = rollingWindow(TODAY);
@@ -78,4 +78,19 @@ test('視野前進後，舊場次離開、新場次進入', () => {
 
 test('視野為空時不產生任何場次', () => {
   assert.deepEqual(expand(weeklyWednesday, []), []);
+});
+
+test('規則的週期轉成團契看得懂的中文，和後台下拉選單一致', () => {
+  assert.equal(describeRule('FREQ=WEEKLY;BYDAY=SU'), '每週日');
+  assert.equal(describeRule('FREQ=WEEKLY;BYDAY=WE'), '每週三');
+  assert.equal(describeRule('FREQ=WEEKLY;BYDAY=SA'), '每週六');
+  assert.equal(describeRule('FREQ=MONTHLY;BYDAY=SU;BYSETPOS=1'), '每月第一個週日');
+  assert.equal(describeRule('FREQ=MONTHLY;BYDAY=SU;BYSETPOS=2'), '每月第二個週日');
+  assert.equal(describeRule('FREQ=MONTHLY;BYDAY=SU;BYSETPOS=3'), '每月第三個週日');
+  assert.equal(describeRule('FREQ=MONTHLY;BYDAY=SA;BYSETPOS=2'), '每月第二個週六');
+  assert.equal(describeRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=SU'), '隔週日');
+});
+
+test('對照表沒有的週期直接顯示原始字串', () => {
+  assert.equal(describeRule('FREQ=WEEKLY;BYDAY=MO'), 'FREQ=WEEKLY;BYDAY=MO');
 });

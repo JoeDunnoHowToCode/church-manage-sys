@@ -58,3 +58,19 @@ export function expand(rule: Rule, window: Date[]): Skeleton[] {
 export function expandAll(rules: Rule[], window: Date[]): Skeleton[] {
   return rules.flatMap((rule) => expand(rule, window));
 }
+
+// 規則週期的中文說明，和後台「重複規則」下拉選單的選項一致。不在表裡的就顯示原始字串。
+const RULE_LABELS: Record<string, string> = {
+  'FREQ=WEEKLY;BYDAY=SU': '每週日',
+  'FREQ=WEEKLY;BYDAY=WE': '每週三',
+  'FREQ=WEEKLY;BYDAY=SA': '每週六',
+  'FREQ=MONTHLY;BYDAY=SU;BYSETPOS=1': '每月第一個週日',
+  'FREQ=MONTHLY;BYDAY=SU;BYSETPOS=2': '每月第二個週日',
+  'FREQ=MONTHLY;BYDAY=SU;BYSETPOS=3': '每月第三個週日',
+  'FREQ=MONTHLY;BYDAY=SA;BYSETPOS=2': '每月第二個週六',
+  'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU': '隔週日',
+};
+
+export function describeRule(rrule: string): string {
+  return RULE_LABELS[rrule] ?? rrule;
+}

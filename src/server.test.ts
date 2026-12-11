@@ -301,7 +301,7 @@ test('LIFF 頁面與樣式表能正常送出', async () => {
   assert.equal(entry.status, 200);
   assert.match(await entry.text(), /沒有異動/);
 
-  for (const path of ['/liff/confirm', '/liff/plan', '/liff/preview', '/admin']) {
+  for (const path of ['/liff/confirm', '/liff/preview', '/admin']) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200, path);
     assert.match(response.headers.get('content-type') ?? '', /text\/html/, path);
@@ -555,4 +555,45 @@ test('排程催稿帶對權杖時只推給未確認的單位，回傳送出與�
   assert.deepEqual(await response.json(), { sunday: '2026-08-02', sent: expected.length, failed: 0 });
   assert.deepEqual(pushed, expected);
   assert.equal(pushed.includes('Uchurch'), false);
+});
+
+test('團契的 session 帶本週確認狀態：沒確認是 null，確認後有時間和確認的人', async () => {
+  const unit = await addUnit(db, '確認狀態團契', 'fellowship');
+  await addMember(db, 'Uconfirmer', '確認同工', unit, 'contributor');
+
+  const before = await (await asMember('Uconfirmer', '/api/session', { method: 'POST' })).json();
+  assert.equal(before.confirmation, null);
+
+  await asMember('Uconfirmer', '/api/confirm', post({ sunday: before.currentSunday }));
+  const after = await (await asMember('Uconfirmer', '/api/session', { method: 'POST' })).json();
+  assert.equal(after.confirmation.confirmedBy, '確認同工');
+  assert.match(after.confirmation.confirmedAt, /^\d{4}-\d{2}-\d{2}/);
+});
+
+test('團契的計畫附上自己單位啟用中的規則，不含別的單位和停用的', async () => {
+  const unit = await addUnit(db, '規則列表團契', 'fellowship');
+  await addMember(db, 'Urules', '規則同工', unit, 'contributor');
+  const kept = await addRule(db, {
+    unitId: unit, category: 'meeting', rrule: 'FREQ=WEEKLY;BYDAY=SA', anchor: '2026-08-01', defaultTime: '19:30', defaultPlace: '副堂',
+  });
+  const stopped = await addRule(db, {
+    unitId: unit, category: 'meeting', rrule: 'FREQ=WEEKLY;BYDAY=WE', anchor: '2026-08-05', defaultTime: '20:00', defaultPlace: null,
+  });
+  await admin('/api/admin/rule/deactivate', post({ id: stopped }));
+
+  const plan = await (await asMember('Urules', '/api/plan')).json();
+  assert.deepEqual(plan.rules, [{ id: kept, label: '每週六', defaultTime: '19:30', defaultPlace: '副堂' }]);
+});
+
+test('舊的填寫頁網址轉到合併後的 /liff，舊推播連結和圖文選單照樣能用', async () => {
+  const response = await fetch(base + '/liff/plan', { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/liff');
+});
+
+test('/liff 送出合併後的設定頁：本週、固定聚會、其他聚會、團契消息四區', async () => {
+  const page = await (await fetch(base + '/liff')).text();
+  for (const id of ['sec-week', 'sec-rules', 'sec-meetings', 'sec-messages']) {
+    assert.ok(page.includes(`id="${id}"`), `少了 ${id}`);
+  }
 });
