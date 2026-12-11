@@ -12,6 +12,7 @@ import { dumpJson, weekCsv } from './export.ts';
 import { RETENTION_CHOICES, loadSettings, saveSettings } from './settings.ts';
 import { SECTIONS, renderBulletin } from './render.ts';
 import { runNudge } from './nudge.ts';
+import { describeRule } from './skeleton.ts';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 
@@ -247,7 +248,15 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         const window = rollingWindow(now);
         const from = formatDate(window[0]);
         const to = formatDate(window[window.length - 1]);
-        return json(res, 200, { from, to, items: await repo.itemsForUnit(db, unitId, from, to) });
+        const rules = (await repo.activeRules(db))
+          .filter((rule) => rule.unitId === unitId)
+          .map((rule) => ({
+            id: rule.id,
+            label: describeRule(rule.rrule),
+            defaultTime: rule.defaultTime,
+            defaultPlace: rule.defaultPlace,
+          }));
+        return json(res, 200, { from, to, items: await repo.itemsForUnit(db, unitId, from, to), rules });
       }
 
       if (route === 'POST /api/item') {
