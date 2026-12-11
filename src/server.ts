@@ -203,9 +203,9 @@ export function createApp(db: Db, deps: Deps = DEFAULT_DEPS) {
         return void res.end();
       }
       // LIFF 的 Endpoint URL 設為 /liff。liff.init() 只在 Endpoint URL 本身或其下層路徑運作，
-      // 所以 LIFF 頁面都放在 /liff 底下，入口就是確認頁。
+      // 所以 LIFF 頁面都放在 /liff 底下。入口是設定頁：本週確認在上，固定聚會與消息在下。
       if (route === 'GET /liff' || route === 'GET /liff/' || route === 'GET /liff/confirm') {
-        return await serveStatic(res, 'confirm.html');
+        return await serveStatic(res, 'liff.html');
       }
       if (route === 'GET /liff/preview') return await serveStatic(res, 'preview.html');
       if (route === 'GET /admin') return await serveStatic(res, 'admin.html');

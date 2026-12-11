@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>週報設定</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="liff">
+<header class="bar">
+  <strong id="unit">載入中</strong>
+  <span id="range" class="muted"></span>
+</header>
+
+<div id="error" class="error" hidden></div>
+
+<main>
+  <!-- 首頁：本週確認在上，三組設定清單在下。 -->
+  <div id="view-home" hidden>
+    <section id="sec-week" class="card">
+      <h2>本週 <span id="week-date"></span></h2>
+      <p id="week-meta" class="muted"></p>
+      <div id="week-items" class="preview"></div>
+      <p id="locked" class="muted" hidden>這週已經截稿，要改請洽幹事。</p>
+      <button type="button" id="ok" class="primary" hidden>沒有異動</button>
+      <p id="done" class="done" hidden></p>
+      <button type="button" id="full" class="ghost wide">看完整週報</button>
+    </section>
+
+    <section id="sec-rules" class="group">
+      <h3>固定聚會</h3>
+      <div id="rules" class="list"></div>
+    </section>
+
+    <section id="sec-meetings" class="group">
+      <h3>其他聚會</h3>
+      <div id="meetings" class="list"></div>
+      <a class="row add-row" href="#new/meeting">＋ 新增聚會</a>
+    </section>
+
+    <section id="sec-messages" class="group">
+      <h3>團契消息</h3>
+      <div id="messages" class="list"></div>
+      <a class="row add-row" href="#new/message">＋ 新增消息</a>
+    </section>
+  </div>
+
+  <!-- 固定聚會詳細頁：一條規則接下來的每一場。 -->
+  <div id="view-rule" hidden>
+    <a class="back" href="#">‹ 返回</a>
+    <h2 id="rule-title"></h2>
+    <div id="rule-items"></div>
+  </div>
+
+  <!-- 單一聚會或消息的編輯頁，新增也用這一頁。 -->
+  <div id="view-item" hidden>
+    <a class="back" href="#">‹ 返回</a>
+    <h2 id="item-title"></h2>
+    <div id="item-body" class="card"></div>
+  </div>
+</main>
+
+<script>
+// 畫面上的字數上限比伺服器嚴，目的是讓內容排得進週報那一格。
+const LIMITS = { topic: 20, leader: 20, body: 80, place: 20, eventTime: 10 };
+const PAUSED = '本週暫停';
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+let idToken = null;
+let session = null;
+let plan = { items: [], rules: [] };
+
+function $(id) { return document.getElementById(id); }
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === false || value === null || value === undefined) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+
+function show(message) {
+  const box = $('error');
+  box.textContent = message;
+  box.hidden = !message;
+  // 未綁定時訊息裡有一串 U 開頭的代碼，給一個按鈕直接複製，不用手抄。
+  const code = /U[0-9a-f]{32}/.exec(message || '');
+  if (code) {
+    box.append(el('button', {
+      type: 'button',
+      class: 'ghost small copy',
+      text: '複製代碼',
+      onclick: async (event) => {
+        await navigator.clipboard.writeText(code[0]);
+        event.target.textContent = '已複製';
+      },
+    }));
+  }
+  if (message) box.scrollIntoView({ block: 'nearest' });
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + idToken,
+      ...(options.headers || {}),
+    },
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '連線失敗');
+  return data;
+}
+
+// ---- 日期與週 ----
+
+function md(iso) { return iso ? iso.slice(5).replace('-', '/') : ''; }
+
+function dayLabel(iso) {
+  return md(iso) + '（' + WEEKDAYS[new Date(iso + 'T12:00:00Z').getUTCDay()] + '）';
+}
+
+function addDays(iso, days) {
+  return new Date(Date.parse(iso + 'T12:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+}
+
+function weekOf(sunday) { return session.weeks.find((week) => week && week.sunday === sunday); }
+
+function isLocked(sunday) {
+  const week = weekOf(sunday);
+  return week ? week.locked : true;
+}
+
+function openWeeks() { return session.weeks.filter((week) => week && !week.locked); }
+
+function span(item) {
+  return item.startSunday === item.endSunday
+    ? md(item.startSunday) + ' 這週刊登'
+    : md(item.startSunday) + '–' + md(item.endSunday) + ' 刊登';
+}
+
+function categoryTitle(category) {
+  const match = session.categories.find((c) => c.category === category);
+  return match ? match.title : category;
+}
+
+function ruleTitle(rule) {
+  return [rule.label, rule.defaultTime, rule.defaultPlace].filter(Boolean).join(' ');
+}
+
+function meetingLine(item) {
+  return [dayLabel(item.eventDate), item.eventTime, item.topic || '（還沒填主題）'].filter(Boolean).join(' ');
+}
+
+// ---- 欄位與存檔 ----
+
+function counted(input, limit) {
+  const counter = el('em');
+  const update = () => {
+    const left = limit - input.value.length;
+    counter.textContent = '還可以寫 ' + left + ' 字';
+    counter.classList.toggle('tight', left <= 5);
+  };
+  input.addEventListener('input', update);
+  update();
+  return counter;
+}
+
+// 存一筆既有項目的部分欄位，旁邊的狀態字顯示存好了沒。
+async function save(item, payload, status) {
+  status.textContent = '儲存中…';
+  status.className = 'saved';
+  try {
+    await api('/api/item', { method: 'POST', body: JSON.stringify({ id: item.id, ...payload }) });
+    Object.assign(item, payload);
+    status.textContent = '已儲存';
+    show('');
+  } catch (err) {
+    status.textContent = '沒存到';
+    status.className = 'saved failed';
+    show(err.message);
+  }
+}
+
+// 既有項目的文字欄位：停止輸入 0.6 秒後自動存檔。
+function autoField(item, name, label, placeholder, disabled) {
+  const input = el(name === 'body' ? 'textarea' : 'input', { placeholder, maxlength: LIMITS[name], disabled });
+  input.value = item[name] || '';
+  const status = el('span', { class: 'saved' });
+  let timer;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => save(item, { [name]: input.value }, status), 600);
+  });
+  return el('label', { class: 'field' }, el('span', {}, label, status), input, counted(input, LIMITS[name]));
+}
+
+// 新增表單用的欄位，按「儲存」才送出。
+function blankField(name, label, placeholder, type) {
+  const input = el(name === 'body' ? 'textarea' : 'input', { name, placeholder, maxlength: LIMITS[name], type });
+  const wrap = el('label', { class: 'field' }, el('span', { text: label }), input);
+  if (LIMITS[name]) wrap.append(counted(input, LIMITS[name]));
+  return { input, wrap };
+}
+
+function weekOptions(weeks, selected) {
+  return weeks.map((week) => {
+    const option = el('option', { value: week.sunday, text: md(week.sunday) + ' 那一週' });
+    option.selected = week.sunday === selected;
+    return option;
+  });
+}
+
+function deleteButton(item, noun) {
+  if (item.ruleId !== null) return el('p', { class: 'muted', text: '這場是固定聚會產生的，要刪請洽幹事。' });
+  return el('button', {
+    type: 'button',
+    class: 'ghost danger wide',
+    text: '刪除這' + noun,
+    onclick: async () => {
+      if (!confirm('確定刪除？')) return;
+      try {
+        await api('/api/item?id=' + item.id, { method: 'DELETE' });
+        await reload();
+        location.hash = '';
+      } catch (err) {
+        show(err.message);
+      }
+    },
+  });
+}
+
+// ---- 首頁 ----
+
+function row(href, title, sub) {
+  return el('a', { class: 'row', href }, el('span', { class: 'row-title', text: title }), sub && el('span', { class: 'row-sub', text: sub }));
+}
+
+function renderWeek() {
+  const sunday = session.currentSunday;
+  const week = weekOf(sunday);
+  $('week-date').textContent = md(sunday) + (week && week.occasion ? '　' + week.occasion : '');
+
+  const mine = plan.items.filter((item) => item.startSunday <= sunday && item.endSunday >= sunday);
+  const host = $('week-items');
+  host.textContent = '';
+  if (mine.length === 0) host.append(el('p', { class: 'muted', text: '這週沒有你們的內容。' }));
+  for (const item of mine) {
+    const text = item.category === 'meeting'
+      ? [meetingLine(item), item.place, item.leader].filter(Boolean).join(' · ')
+      : item.body || '（空白）';
+    host.append(el('p', { text }));
+  }
+
+  const locked = week ? week.locked : true;
+  const confirmed = session.confirmation;
+  const deadline = week ? dayLabel(week.deadlineAt.slice(0, 10)) + ' ' + week.deadlineAt.slice(11, 16) + ' 截稿' : '';
+  $('week-meta').textContent = deadline + '　｜　' + (confirmed ? '已確認' : locked ? '已截稿' : '尚未確認');
+  $('locked').hidden = !locked;
+  $('ok').hidden = locked || Boolean(confirmed);
+  $('done').hidden = !confirmed;
+  if (confirmed) {
+    const at = new Date(confirmed.confirmedAt).toLocaleString('zh-TW', {
+      timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+    $('done').textContent = '已確認（' + (confirmed.confirmedBy || '') + '，' + at + '）。這週不會再收到提醒。';
+  }
+}
+
+function renderHome() {
+  renderWeek();
+
+  const rules = $('rules');
+  rules.textContent = '';
+  if (plan.rules.length === 0) rules.append(el('p', { class: 'muted empty', text: '幹事還沒設定固定聚會。' }));
+  for (const rule of plan.rules) {
+    const blank = plan.items.filter((item) => item.ruleId === rule.id && !isLocked(item.startSunday) && !item.topic).length;
+    rules.append(row('#rule/' + rule.id, ruleTitle(rule), blank ? '接下來 ' + blank + ' 場還沒填主題' : '主題都填好了'));
+  }
+
+  // 不是啟用中規則產生的聚會都算「其他聚會」，包括規則停用後留下、已經填過內容的場次。
+  const ruleIds = new Set(plan.rules.map((rule) => rule.id));
+  const meetings = $('meetings');
+  meetings.textContent = '';
+  const others = plan.items
+    .filter((item) => item.category === 'meeting' && !ruleIds.has(item.ruleId))
+    .sort((a, b) => (a.eventDate < b.eventDate ? -1 : 1));
+  if (others.length === 0) meetings.append(el('p', { class: 'muted empty', text: '沒有臨時聚會。' }));
+  for (const item of others) {
+    meetings.append(row('#item/' + item.id, meetingLine(item), [item.place, item.leader].filter(Boolean).join(' · ')));
+  }
+
+  const messages = $('messages');
+  messages.textContent = '';
+  const notes = plan.items.filter((item) => item.category !== 'meeting');
+  if (notes.length === 0) messages.append(el('p', { class: 'muted empty', text: '沒有消息。' }));
+  const showCategory = session.categories.filter((c) => c.category !== 'meeting').length > 1;
+  for (const item of notes) {
+    const sub = (showCategory ? categoryTitle(item.category) + '　' : '') + span(item);
+    messages.append(row('#item/' + item.id, item.body || '（空白）', sub));
+  }
+}
+
+// ---- 固定聚會詳細頁 ----
+
+function occurrence(item) {
+  const locked = isLocked(item.startSunday);
+  const card = el('div', { class: 'card occurrence' });
+  card.append(el('p', { class: 'when', text: [dayLabel(item.eventDate), item.eventTime, item.place].filter(Boolean).join(' ') }));
+  if (locked) {
+    card.classList.add('locked');
+    card.append(el('p', { text: [item.topic, item.leader].filter(Boolean).join(' · ') || '（空白）' }));
+    card.append(el('p', { class: 'muted', text: '已截稿，要改請洽幹事。' }));
+    return card;
+  }
+
+  const paused = item.topic === PAUSED;
+  const topic = autoField(item, 'topic', '主題', '例：八八節', paused);
+  const leader = autoField(item, 'leader', '主理', '例：青年同工', paused);
+  const inputs = [topic.querySelector('input'), leader.querySelector('input')];
+  const status = el('span', { class: 'saved' });
+  const toggle = el('input', { type: 'checkbox', role: 'switch' });
+  toggle.checked = paused;
+  toggle.addEventListener('change', async () => {
+    if (toggle.checked) {
+      if (item.topic && item.topic !== PAUSED && !confirm('會蓋掉原本的主題「' + item.topic + '」，確定嗎？')) {
+        toggle.checked = false;
+        return;
+      }
+      await save(item, { topic: PAUSED, leader: '' }, status);
+    } else {
+      await save(item, { topic: '' }, status);
+    }
+    inputs[0].value = item.topic || '';
+    inputs[1].value = item.leader || '';
+    for (const input of inputs) input.disabled = toggle.checked;
+  });
+  card.append(el('label', { class: 'switch' }, toggle, el('span', { text: '這次暫停' }), status), topic, leader);
+  return card;
+}
+
+function renderRule(id) {
+  const rule = plan.rules.find((r) => r.id === id);
+  if (!rule) { location.hash = ''; return; }
+  $('rule-title').textContent = ruleTitle(rule);
+  const host = $('rule-items');
+  host.textContent = '';
+  const items = plan.items.filter((item) => item.ruleId === id).sort((a, b) => (a.eventDate < b.eventDate ? -1 : 1));
+  if (items.length === 0) host.append(el('p', { class: 'muted', text: '接下來 13 週沒有場次。' }));
+  for (const item of items) host.append(occurrence(item));
+}
+
+// ---- 編輯頁 ----
+
+function renderItem(id) {
+  const item = plan.items.find((i) => i.id === id);
+  if (!item) { location.hash = ''; return; }
+  const host = $('item-body');
+  host.textContent = '';
+  const locked = isLocked(item.endSunday);
+
+  if (item.category === 'meeting') {
+    $('item-title').textContent = '聚會　' + dayLabel(item.eventDate);
+    host.append(
+      autoField(item, 'eventTime', '時間', '例：19:30', locked),
+      autoField(item, 'place', '地點', '例：副堂', locked),
+      autoField(item, 'topic', '主題', '例：聖誕晚會', locked),
+      autoField(item, 'leader', '主理', '例：青年同工', locked),
+    );
+  } else {
+    $('item-title').textContent = categoryTitle(item.category);
+    host.append(autoField(item, 'body', '內容', '要印在週報上的文字', locked));
+    host.append(el('p', { class: 'muted', text: '從 ' + md(item.startSunday) + ' 那一週開始刊登' }));
+    const status = el('span', { class: 'saved' });
+    const ends = session.weeks.filter((week) => week && week.sunday >= item.startSunday && (!week.locked || week.sunday === item.endSunday));
+    const end = el('select', { disabled: locked }, ...weekOptions(ends, item.endSunday));
+    end.addEventListener('change', () => save(item, { endSunday: end.value }, status));
+    host.append(el('label', { class: 'field' }, el('span', {}, '刊登到', status), end));
+  }
+
+  if (locked) host.append(el('p', { class: 'muted', text: '已截稿，要改請洽幹事。' }));
+  else host.append(deleteButton(item, item.category === 'meeting' ? '場聚會' : '則消息'));
+}
+
+function renderNew(kind) {
+  const host = $('item-body');
+  host.textContent = '';
+  const weeks = openWeeks();
+  if (weeks.length === 0) {
+    $('item-title').textContent = '新增';
+    host.append(el('p', { class: 'muted', text: '接下來沒有還沒截稿的週。' }));
+    return;
+  }
+
+  const fields = {};
+  if (kind === 'meeting') {
+    $('item-title').textContent = '新增聚會';
+    const date = blankField('eventDate', '日期', '', 'date');
+    date.input.min = weeks[0].sunday;
+    date.input.max = addDays(weeks[weeks.length - 1].sunday, 6);
+    date.input.value = weeks[0].sunday;
+    fields.eventDate = date;
+    fields.eventTime = blankField('eventTime', '時間', '例：19:30');
+    fields.place = blankField('place', '地點', '例：副堂');
+    fields.topic = blankField('topic', '主題', '例：聖誕晚會');
+    fields.leader = blankField('leader', '主理', '例：青年同工');
+  } else {
+    $('item-title').textContent = '新增消息';
+    const kinds = session.categories.filter((c) => c.category !== 'meeting');
+    const category = el('select', {}, ...kinds.map((c) => el('option', { value: c.category, text: c.title })));
+    if (kinds.length > 1) host.append(el('label', { class: 'field' }, el('span', { text: '分類' }), category));
+    fields.category = { input: category };
+    fields.body = blankField('body', '內容', '要印在週報上的文字');
+    const start = el('select', {}, ...weekOptions(weeks, weeks[0].sunday));
+    const end = el('select', {}, ...weekOptions(weeks, weeks[0].sunday));
+    start.addEventListener('change', () => {
+      end.replaceChildren(...weekOptions(weeks.filter((w) => w.sunday >= start.value), start.value));
+    });
+    fields.startSunday = { input: start, wrap: el('label', { class: 'field' }, el('span', { text: '從哪一週開始' }), start) };
+    fields.endSunday = { input: end, wrap: el('label', { class: 'field' }, el('span', { text: '刊登到' }), end) };
+  }
+  for (const field of Object.values(fields)) if (field.wrap) host.append(field.wrap);
+
+  host.append(el('button', {
+    type: 'button',
+    class: 'primary',
+    text: '儲存',
+    onclick: async () => {
+      const value = (name) => fields[name].input.value;
+      if (kind === 'meeting' && !value('topic').trim()) { show('聚會要填主題'); return; }
+      if (kind === 'message' && !value('body').trim()) { show('請填內容'); return; }
+      const payload = kind === 'meeting'
+        ? { category: 'meeting', eventDate: value('eventDate'), eventTime: value('eventTime'), place: value('place'), topic: value('topic'), leader: value('leader') }
+        : { category: value('category'), startSunday: value('startSunday'), endSunday: value('endSunday'), body: value('body') };
+      try {
+        await api('/api/item', { method: 'POST', body: JSON.stringify(payload) });
+        show('');
+        await reload();
+        location.hash = '';
+      } catch (err) {
+        show(err.message);
+      }
+    },
+  }));
+}
+
+// ---- 頁面切換 ----
+// 用井字號網址切換，Android 的返回鍵就會回上一層。
+
+function route() {
+  const [view, arg] = location.hash.slice(1).split('/');
+  $('view-home').hidden = view !== '' && view !== undefined;
+  $('view-rule').hidden = view !== 'rule';
+  $('view-item').hidden = view !== 'item' && view !== 'new';
+  if (view === 'rule') renderRule(Number(arg));
+  else if (view === 'item') renderItem(Number(arg));
+  else if (view === 'new') renderNew(arg);
+  else renderHome();
+  window.scrollTo(0, 0);
+}
+
+async function reload() {
+  plan = await api('/api/plan');
+  $('range').textContent = md(plan.from) + ' 起 13 週';
+}
+
+$('ok').addEventListener('click', async () => {
+  try {
+    await api('/api/confirm', { method: 'POST', body: JSON.stringify({ sunday: session.currentSunday }) });
+    session = await api('/api/session', { method: 'POST' });
+    renderWeek();
+  } catch (err) {
+    show(err.message);
+  }
+});
+
+$('full').addEventListener('click', () => {
+  location.href = '/liff/preview?sunday=' + session.currentSunday;
+});
+
+window.addEventListener('hashchange', route);
+
+async function boot() {
+  try {
+    const settings = await (await fetch('/api/config')).json();
+    await liff.init({ liffId: settings.liffId });
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+    idToken = liff.getIDToken();
+
+    session = await api('/api/session', { method: 'POST' });
+    $('unit').textContent = session.member.unitName || '未綁定團契';
+    await reload();
+    route();
+  } catch (err) {
+    show(err.message);
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
