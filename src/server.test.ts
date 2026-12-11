@@ -584,3 +584,9 @@ test('團契的計畫附上自己單位啟用中的規則，不含別的單位�
   const plan = await (await asMember('Urules', '/api/plan')).json();
   assert.deepEqual(plan.rules, [{ id: kept, label: '每週六', defaultTime: '19:30', defaultPlace: '副堂' }]);
 });
+
+test('舊的填寫頁網址轉到合併後的 /liff，舊推播連結和圖文選單照樣能用', async () => {
+  const response = await fetch(base + '/liff/plan', { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/liff');
+});
