@@ -1,6 +1,6 @@
 # 計畫：團契填寫頁改成設定頁（方案 A）
 
-狀態：**已核准（2026-12-11，「核准，開始」），實作中**
+狀態：**已核准（2026-12-11，「核准，開始」），實作完成，PR #17 等你審閱**
 建立日期：2026-12-11　｜　issue #16　｜　分支：`feat/liff-settings`（從 `master` 開）
 軌道：一般功能（Gate 1–3）。改 LIFF 畫面、加兩個 API 欄位，不改資料庫結構。
 
@@ -127,19 +127,60 @@ LIFF 頁要在 LINE 裡才登得進去，所以 `npm run demo` 現在打不開�
 
 ## 5. 檢查清單
 
-- [ ] `describeRule` 把八個週期轉成中文，未知的回原字串 -> verify: `node --test src/skeleton.test.ts`
-- [ ] `/api/session` 沒確認時 `confirmation` 是 `null` -> verify: `node --test src/server.test.ts`
-- [ ] `/api/session` 確認後回確認時間和人名 -> verify: `node --test src/server.test.ts`
-- [ ] `/api/plan` 回自己單位啟用中的規則，不含別的單位、不含停用的 -> verify: `node --test src/server.test.ts`
-- [ ] `/liff/plan` 回 302 轉到 `/liff` -> verify: `node --test src/server.test.ts`
-- [ ] `liff.html` 的 id 檢查與四個區塊 -> verify: `node --test src/liff-page.test.ts`
-- [ ] 刪掉 `confirm.html`、`plan.html` 後沒有程式再引用 -> verify: `grep -rn "confirm.html\|plan.html" src public api`
-- [ ] 展示版打得開 `/liff` -> verify: 內建瀏覽器開 `http://127.0.0.1:3100/liff`，截圖首頁
-- [ ] 固定聚會詳細頁可填主題、暫停開關會寫入「本週暫停」 -> verify: 內建瀏覽器操作後截圖，再開本週週報確認印出「本週暫停」
-- [ ] 新增／修改／刪除聚會與消息 -> verify: 內建瀏覽器操作後截圖
-- [ ] README 的頁面表更新（`/liff`、`/liff/plan`） -> verify: `grep -n "/liff" README.md`
-- [ ] 型別檢查 -> verify: `npm run typecheck`
-- [ ] 全部測試 -> verify: `npm test`
+- [x] `describeRule` 把八個週期轉成中文，未知的回原字串 -> verify: `node --test src/skeleton.test.ts`
+  ```
+  ✔ 規則的週期轉成團契看得懂的中文，和後台下拉選單一致
+  ✔ 對照表沒有的週期直接顯示原始字串
+  ℹ pass 10
+  ℹ fail 0
+  ```
+- [x] `/api/session` 沒確認時 `confirmation` 是 `null`，確認後回確認時間和人名（合成一個測試） -> verify: `node --test src/server.test.ts`
+  ```
+  ✔ 團契的 session 帶本週確認狀態：沒確認是 null，確認後有時間和確認的人
+  ```
+- [x] `/api/plan` 回自己單位啟用中的規則，不含別的單位、不含停用的 -> verify: `node --test src/server.test.ts`
+  ```
+  ✔ 團契的計畫附上自己單位啟用中的規則，不含別的單位和停用的
+  ```
+- [x] `/liff/plan` 回 302 轉到 `/liff`；`/liff` 送出四個區塊的新頁面 -> verify: `node --test src/server.test.ts`
+  ```
+  ✔ 舊的填寫頁網址轉到合併後的 /liff，舊推播連結和圖文選單照樣能用
+  ✔ /liff 送出合併後的設定頁：本週、固定聚會、其他聚會、團契消息四區
+  ℹ pass 50
+  ℹ fail 0
+  ```
+- [x] `liff.html` 的 id 檢查與四個區塊 -> verify: `node --test src/liff-page.test.ts`
+  ```
+  ℹ pass 3
+  ℹ fail 0
+  ```
+  頁面先寫好才加這個測試，第一次跑就通過；把 `id="ok"` 改掉時有兩個測試失敗（手動驗證過再改回）。
+- [x] 刪掉 `confirm.html`、`plan.html` 後沒有程式再引用 -> verify: `grep -rn "confirm.html\|plan.html" src public api`
+  ```
+  （沒有輸出，grep exit=1）
+  ```
+- [x] 展示版打得開 `/liff` -> verify: 內建瀏覽器開 `http://127.0.0.1:3100/liff`，截圖首頁
+  `screenshots/pr-17/02-home-confirmed.jpg`
+- [x] 固定聚會詳細頁可填主題、暫停開關會寫入「本週暫停」 -> verify: 內建瀏覽器操作後截圖，再開本週週報確認印出「本週暫停」
+  `screenshots/pr-17/03-rule-pause.jpg`；`/api/plan` 查到 12/20 主題是「本週暫停」、`updatedVia` 是 `member`；12/20 的週報文字含「主題：本週暫停」
+- [x] 新增／修改／刪除聚會與消息 -> verify: 內建瀏覽器操作後截圖
+  `04-new-meeting.jpg`、`05-new-message.jpg`、`06-home-lists.jpg`、`07-message-edit.jpg`。新增、修改、刪除都實測過。刪除時用主控台讓原生確認視窗自動回答「確定」，按下後 12/24 聚會從 `/api/plan` 消失，頁面回首頁顯示「沒有臨時聚會。」
+- [x] README 的頁面表更新（`/liff`、`/liff/plan`） -> verify: `grep -n "/liff" README.md`
+  ```
+  83:| `/liff` | 各單位的設定頁：本週確認、固定聚會、其他聚會、團契消息。也是 LIFF 的 Endpoint URL |
+  84:| `/liff/plan` | 舊的填寫頁網址，轉到 `/liff` |
+  ```
+- [x] 型別檢查 -> verify: `npm run typecheck`
+  ```
+  > tsc
+  （沒有錯誤）
+  ```
+- [x] 全部測試 -> verify: `npm test`
+  ```
+  ℹ tests 180
+  ℹ pass 180
+  ℹ fail 0
+  ```
 
 ## 6. Claude 自行決定
 
@@ -147,3 +188,7 @@ LIFF 頁要在 LINE 裡才登得進去，所以 `npm run demo` 現在打不開�
 - 兩頁合成一頁，用井字號網址切換，`/liff/plan` 保留成轉址。
 - 規則的中文說明放伺服器端（`describeRule`），後台的下拉選單不改。
 - 展示版用假 SDK，只改 `demo.ts`，正式頁面不加任何展示用的判斷。
+- 本機預設的 `node` 是 v22，專案要求 24 以上，測試一律用 Homebrew 的 v25（`/opt/homebrew/bin/node`）跑。
+- session 的確認狀態「沒確認」和「已確認」合成一個測試，因為兩者是同一個欄位的兩種值。
+- 字數提示只顯示在主題、主理、內容（照舊頁面）；時間欄位上限 10 字，原本會一直顯示紅色「還可以寫 5 字」。
+- 「沒有異動」按鈕的截圖（`01-home-unconfirmed.jpg`）：範例資料裡少年團契本週已經確認，所以先用瀏覽器主控台把畫面上的確認狀態清掉，再按真的按鈕（呼叫真的 API），`02-home-confirmed.jpg` 是按下後的結果。
