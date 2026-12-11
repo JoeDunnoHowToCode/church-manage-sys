@@ -10,7 +10,6 @@
 <body class="liff">
 <header class="bar">
   <strong id="unit">載入中</strong>
-  <span id="range" class="muted"></span>
 </header>
 
 <div id="error" class="error" hidden></div>
@@ -471,7 +470,6 @@ function route() {
 
 async function reload() {
   plan = await api('/api/plan');
-  $('range').textContent = md(plan.from) + ' 起 13 週';
 }
 
 $('ok').addEventListener('click', async () => {
